@@ -36,11 +36,12 @@
     const [y,m,d] = key.split('-').map(Number);
     return dateKey(new Date(y,m-1,d + offset,12));
   }
-  function latestTime(stamp, example = false) {
-    if (!stamp) return '';
-    const d = new Date(stamp);
-    return (example ? '示例 ' + (d.getMonth()+1) + '/' + d.getDate() : dateKey(d) === dateKey(new Date()) ? '今天' : (d.getMonth()+1) + '/' + d.getDate()) + ' ' +
-      String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+  function latestTime(row, example = false) {
+    if (!row?.timestamp) return '';
+    const day = row.date || dateKey(new Date(row.timestamp));
+    const [, month, date] = day.split('-').map(Number);
+    const label = !example && day === dateKey(new Date()) ? '今天' : month + '/' + date;
+    return (example ? '示例 ' : '') + label + ' ' + clock(row);
   }
   function actualReadings() {
     return window.getLatestWatchMeasurements?.() || {};
@@ -183,7 +184,7 @@
     title.append(glyph(cfg.icon,17),el('strong','',cfg.title),el('small','',cfg.abbr));
     const readout=el('span','bs-readout');
     readout.append(el('b','',display(last?.amount)),el('small','',cfg.unit));
-    const meta=el('span','bs-time',last ? latestTime(last.timestamp) + (last.mock ? ' · 模拟' : '') : '暂无测量');
+    const meta=el('span','bs-time',last ? latestTime(last) + (last.mock ? ' · 模拟' : '') : '暂无测量');
     const info=el('span','bs-row-data');info.append(title,readout,meta);
     row.append(info,chart(days,key,false));
     return row;
@@ -192,15 +193,18 @@
     const latest = Object.keys(signals).map(key => series(key,1).at(-1).row).filter(Boolean);
     const mock = latest.filter(row => row.mock).length;
     if (mock && mock === latest.length) return '测量来源：模拟手表';
-    return mock ? '测量来源：含模拟手表' : '测量来源：手表导入';
+    if (mock) return '测量来源：含模拟手表';
+    return '测量来源：' + [...new Set(latest.map(sourceLabel))].join('、');
   }
   function sourceLabel(row) {
     if (!row) return '';
+    if (row.sourceId?.startsWith('Apple 健康 · ')) return 'Apple 健康';
     if (row.mock) return row.source === 'watch' ? '模拟手表' : '模拟记录';
     return {watch:'手表导入',manual:'手动记录',legacy:'历史记录',mixed:'多种来源',demo:'示例手表'}[row.source] || '来源未注明';
   }
   function clock(row) {
-    if (!row?.timestamp) return row?.time || '';
+    if (row?.time) return row.time;
+    if (!row?.timestamp) return '';
     const d=new Date(row.timestamp);
     return Number.isFinite(d.getTime()) ? String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0') : row.time || '';
   }
@@ -217,7 +221,7 @@
     const copy=el('div','bs-connection-copy');
     copy.append(el('h2','',emptyLabel()),el('span','','手表身体信号'));
     const actions=el('div','bs-empty-actions');
-    actions.append(button('bs-example-link','示例报告',openExample),button('bs-source-link','设备与来源',devices));
+    actions.append(button('bs-example-link','示例报告',openExample),button('bs-source-link','导入健康数据',devices));
     row.append(marker,copy,actions);
     return row;
   }
@@ -242,7 +246,7 @@
     setTheme(card,key);
     const top=el('span','bs-stat-head');top.append(glyph(cfg.icon,20),el('strong','',cfg.title),el('small','',cfg.abbr));
     const val=el('span','bs-detail-number');val.append(el('b','',display(last?.amount)),el('small','',cfg.unit));
-    const left=el('span','bs-stat-data');left.append(val,el('span','bs-time', last ? '最近测量 · ' + latestTime(last.timestamp, view.example) + (last.mock ? ' · 模拟' : '') : '暂无测量'));
+    const left=el('span','bs-stat-data');left.append(val,el('span','bs-time', last ? '最近测量 · ' + latestTime(last, view.example) + (last.mock ? ' · 模拟' : '') : '暂无测量'));
     const content=el('span','bs-stat-content');content.append(left,chart(days,key,false,view));
     card.append(top,content);return card;
   }
@@ -366,7 +370,7 @@
       const copy=el('div','');
       copy.append(el('h2','',emptyLabel()),el('p','','导入手表测量后，可在这里查看静息心率、HRV 趋势与个人基线。'));
       const actions=el('div','bs-empty-actions');
-      actions.append(button('bs-primary-action','查看设备与来源',devices),button('bs-example-link','查看示例报告',openExample));
+      actions.append(button('bs-primary-action','导入健康数据',devices),button('bs-example-link','查看示例报告',openExample));
       empty.append(marker,copy,actions);
       page.append(empty);
     } else {
