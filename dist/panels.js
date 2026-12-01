@@ -47,7 +47,7 @@
     return source === 'manual' || source === 'user' ? '手动记录' : String(source);
   }
 
-  function dayDialog(day) {
+  function dayDialog(day, type) {
     const dialog = el('dialog', 'hp-dialog');
     dialog.setAttribute('aria-labelledby', 'hp-dialog-title');
     const head = el('div', 'hp-head');
@@ -59,7 +59,7 @@
     close.onclick = () => dialog.close();
     head.append(title, close);
     dialog.append(head);
-    const logs = window.healthDayLogs(day.key).filter(log => ['watch','manual','legacy'].includes(log.source));
+    const logs = window.healthDayLogs(day.key).filter(log => ['watch','manual','legacy'].includes(log.source) && (!type || log.type === type));
     if (!logs.length) dialog.append(el('p', 'hp-log-empty', '这一天还没有健康记录。'));
     for (const log of logs) {
       const row = el(log.source === 'legacy' ? 'div' : 'button', 'hp-log-row');
@@ -206,7 +206,7 @@
     const chips = el('div', 'hp-chips');
     chips.setAttribute('role', 'group');
     chips.setAttribute('aria-label', '趋势指标');
-    for (const key of keys) {
+    for (const key of keys.slice(0, 3)) {
       const config = metrics[key];
       const chip = el('button', 'hp-chip', config.label);
       chip.type = 'button';
@@ -214,6 +214,22 @@
       chip.setAttribute('aria-pressed', String(active === key));
       chip.onclick = () => { active = key; panel.replaceWith(trendPanel()); document.querySelector('.hp-chip[data-metric="' + key + '"]').focus(); };
       chips.append(chip);
+    }
+    if (keys.length > 3) {
+      const more = el('select', 'hp-more');
+      more.setAttribute('aria-label', '选择其他健康趋势指标');
+      const prompt = el('option', '', '更多指标');
+      prompt.value = ''; prompt.disabled = true; prompt.selected = keys.slice(0, 3).includes(active);
+      more.append(prompt);
+      for (const key of keys.slice(3)) {
+        const option = el('option', '', metrics[key].label);
+        option.value = key; option.selected = active === key;
+        more.append(option);
+      }
+      more.onchange = () => {
+        active = more.value; panel.replaceWith(trendPanel()); document.querySelector('.hp-more').focus();
+      };
+      chips.append(more);
     }
     const valid = days.map(day => personalValue(day, active)).filter(Number.isFinite);
     const avg = valid.length ? valid.reduce((sum,v) => sum+v,0) / valid.length : null;
@@ -228,9 +244,9 @@
     return panel;
   }
 
-  window.showDayRecords = key => {
+  window.showDayRecords = (key, type) => {
     const date = new Date(key + 'T12:00:00');
-    if (Number.isFinite(date.getTime())) dayDialog({key, label:(date.getMonth()+1)+'月'+date.getDate()+'日'});
+    if (Number.isFinite(date.getTime())) dayDialog({key, label:(date.getMonth()+1)+'月'+date.getDate()+'日'}, type);
   };
   window.renderPanels = () => {
     const root = document.getElementById('panels');

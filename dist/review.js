@@ -34,7 +34,7 @@
   }
   function readPeriod() {
     const today = new Date();
-    const days = Array.from({ length: 14 }, (_, i) => dateRow(i - 13, today));
+    const days = Array.from({ length: 14 }, (_, i) => dateRow(i - 14, today));
     function observed(day, field) {
       const source = day.data.metricSources?.[field.key];
       if (source === "mixed") {
@@ -63,20 +63,27 @@
     });
     return { recent, previous, metrics, feelings: entries(recent, feel).filter(day => day.value !== null), observed };
   }
+  function rounded(metric, value) {
+    const scale = 10 ** (metric.decimals || 0);
+    return Math.round((value + Number.EPSILON) * scale) / scale;
+  }
+  function displayedChange(metric) {
+    return rounded(metric, rounded(metric, metric.average) - rounded(metric, metric.baseline));
+  }
   function valueText(metric, value) {
     if (value === null) return "尚无记录";
     if (metric.key === "sleep") {
       const minutes = Math.round(value);
       return Math.floor(minutes / 60) + "小时" + (minutes % 60 ? minutes % 60 + "分" : "");
     }
-    return num(value, metric.decimals) + " " + metric.unit;
+    return num(rounded(metric, value), metric.decimals) + " " + metric.unit;
   }
   function trendText(metric) {
-    if (!metric.active.length) return "近 7 天尚无记录";
-    if (!metric.prior.length) return "前 7 天尚无记录";
+    if (!metric.active.length) return "本期尚无记录";
+    if (!metric.prior.length) return "上期尚无记录";
     if (metric.active.length < 3 || metric.prior.length < 3) return "可比较的记录天数较少";
-    const change = Number((metric.average - metric.baseline).toFixed(metric.decimals || 0));
-    if (!change) return "日均值与前 7 天持平";
+    const change = displayedChange(metric);
+    if (!change) return "两期日均值相同";
     return "日均" + (change > 0 ? "增加 " : "减少 ") + num(Math.abs(change), metric.decimals) + " " + metric.unit;
   }
   function insightTiles(period) {
@@ -97,7 +104,7 @@
       const coverage = "已记录 " + metric.active.length + " / 7 天" + (metric.active.some(day => day.historical) ? " · 含历史记录" : "");
       if (metric.key === "steps" && peak.value !== lowest) {
         title.textContent = peak.label + "走了 " + valueText(metric, peak.value);
-        detail.textContent = "近一周最高步数 · " + coverage;
+        detail.textContent =  "本期最高步数 · " + coverage;
         button.onclick = () => window.showDayRecords(peak.key);
       } else {
         title.textContent = (metric.key === "sleep" ? "平均睡眠 " : metric.label + "日均 ") + valueText(metric, metric.average);
@@ -122,17 +129,75 @@
     });
     return grid;
   }
+  function headlineFor(period) {
+    const candidates = period.metrics.filter(metric => metric.active.length >= 2);
+    if (!candidates.length) return null;
+
+    // Prefer a change supported by both periods and their middle values.
+    // A single unusual observation should not dominate the home page.
+    function median(rows) {
+      const sorted = rows.map(row => row.value).sort((a, b) => a - b);
+      const mid = Math.floor(sorted.length / 2);
+      return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+    }
+    function score(metric) {
+      if (Math.min(metric.active.length, metric.prior.length) < 4) return 0;
+      const difference = displayedChange(metric);
+      const middleChange = median(metric.active) - median(metric.prior);
+      if (difference * middleChange <= 0 || Math.abs(difference) < .5 * 10 ** -(metric.decimals || 0)) return 0;
+      const scale = Math.max(metric.average, metric.baseline, 1);
+      return Math.min(Math.abs(difference), Math.abs(middleChange)) / scale * Math.min(metric.active.length, metric.prior.length) / 7;
+    }
+    const ranked = candidates.map(metric => ({metric, score:score(metric)})).sort((a,b) =>
+      b.score-a.score || b.metric.active.length-a.metric.active.length || b.metric.prior.length-a.metric.prior.length);
+    const {metric,score:changeScore} = ranked[0];
+    const day = metric.active.reduce((best,row) => Math.abs(row.value-metric.average) <= Math.abs(best.value-metric.average) ? row : best);
+    const hasComparison = Math.min(metric.active.length, metric.prior.length) >= 4;
+    const name = metric.key === "sleep" ? "睡眠时长" : metric.label;
+    const change = displayedChange(metric);
+    let headline;
+    if (changeScore > 0) {
+      headline = name + "日均" + (change > 0 ? "增加 " : "减少 ") + num(Math.abs(change),metric.decimals) + " " + metric.unit;
+    } else if (hasComparison && valueText(metric,metric.average) === valueText(metric,metric.baseline)) {
+      headline = "两期日均" + name + "均为 " + valueText(metric,metric.average);
+    } else {
+      headline = "有记录的日子里，" + name + "日均 " + valueText(metric,metric.average);
+    }
+    return {metric, day, headline, hasComparison};
+  }
+  function leadInsight(period) {
+    const summary = headlineFor(period);
+    if (!summary) return null;
+    const {metric, day, headline, hasComparison} = summary;
+    const box = element("article", "rv-lead rv-" + metric.color);
+    const head = element("div", "rv-lead-head");
+    head.append(glyph(metric.icon,19), element("span", "", "近一周健康提要"));
+    const week = element("button","rv-lead-week","周回顾");
+    week.type = "button";
+    week.onclick = () => window.navigateTo("review");
+    head.append(week);
+    const title = element("h2", "", headline);
+    const readings = element("div","rv-lead-readings");
+    function addReading(range, count, average) {
+      const line = element("div","rv-reading");
+      line.append(element("span","",dateRange(range)), element("strong","",valueText(metric,average)), element("small","",count + "/7 天有记录"));
+      readings.append(line);
+    }
+    addReading(period.recent, metric.active.length, metric.average);
+    if (hasComparison) addReading(period.previous, metric.prior.length, metric.baseline);
+    const open = element("button","rv-lead-detail","查看 " + day.label + "的原始记录");
+    open.type = "button";
+    open.onclick = () => window.showDayRecords(day.key, metric.key);
+    box.append(head, title, readings, open);
+    if ([...metric.active,...metric.prior].some(row => row.historical)) box.append(element("small","rv-legacy-note","含来源未注明的历史记录"));
+    return box;
+  }
   window.renderReviewCards = () => {
     const root = document.getElementById("insights");
     if (!root) return;
-    const head = element("div", "rv-section-head");
-    const link = element("button", "rv-text-button", "查看周回顾");
-    link.type = "button";
-    link.onclick = () => window.navigateTo("review");
-    head.append(element("h2", "", "健康提要"), link);
-    const tiles = insightTiles(readPeriod());
-    root.hidden = !tiles.childElementCount;
-    root.replaceChildren(...(root.hidden ? [] : [head, tiles]));
+    const card = leadInsight(readPeriod());
+    root.hidden = !card;
+    root.replaceChildren(...(card ? [card] : []));
   };
   function cardHeading(title, meta) {
     const head = element("div", "rv-card-head");
@@ -146,12 +211,12 @@
     const displayed = period.metrics.filter(metric => metric.active.length || metric.prior.length);
     const hasPrior = displayed.some(metric => metric.prior.length > 0);
     const hasLegacy = displayed.some(metric => [...metric.active,...metric.prior].some(day => day.historical));
-    box.append(cardHeading(hasPrior ? "两周对照" : "本周指标", "日均仅计有记录的日期"));
+    box.append(cardHeading(hasPrior ? "两周对照" : "本期指标", "日均仅计有记录的日期"));
     const scroll = element("div", "rv-table-scroll");
     const table = element("table", "rv-table");
     const thead = table.createTHead();
     const row = thead.insertRow();
-    (hasPrior ? ["指标", "近 7 天", "前 7 天", "变化"] : ["指标", "日均", "记录范围"]).forEach(name => row.append(element("th", "", name)));
+    (hasPrior ? ["指标", dateRange(period.recent), dateRange(period.previous), "日均变化"] : ["指标", dateRange(period.recent) + " 日均", "记录范围"]).forEach(name => row.append(element("th", "", name)));
     const body = table.createTBody();
     if (!hasPrior) table.classList.add("rv-week-table");
     for (const metric of displayed) {
@@ -179,7 +244,7 @@
   }
   function coverage(period) {
     const box = element("section", "rv-panel");
-    box.append(cardHeading("每日记录", "近 7 天"));
+    box.append(cardHeading("每日记录", dateRange(period.recent)));
     const grid = element("div", "rv-days");
     period.recent.forEach(day => {
       const types = allFields.filter(field => period.observed(day, field) !== null);
@@ -196,12 +261,12 @@
       grid.append(col);
     });
     const count = period.recent.filter(day => allFields.some(field => period.observed(day, field) !== null)).length;
-    box.append(grid, element("p", "rv-footnote", "近 7 天有 " + count + " 天留下了健康记录。"));
+    box.append(grid, element("p", "rv-footnote", "本期有 " + count + " 天留下了健康记录。"));
     return box;
   }
   function moods(period) {
     const box = element("section", "rv-panel rv-mood");
-    box.append(cardHeading("身心感受", period.feelings.length + " / 7 天"));
+    box.append(cardHeading("身心感受", dateRange(period.recent) + " · " + period.feelings.length + " / 7 天"));
     const tags = element("div", "rv-feel-tags");
     for (const [key, label] of [["mood", "心情"], ["body", "身体"]]) {
       const counts = new Map();
@@ -226,7 +291,7 @@
     const view = element("div", "rv-page");
     const head = element("div", "rv-page-head");
     const title = element("div");
-    title.append(element("h1", "", "健康周回顾"), element("p", "", "近 7 天 " + dateRange(period.recent) + "　·　前 7 天 " + dateRange(period.previous)));
+    title.append(element("h1", "", "健康周回顾"), element("p", "", "截至昨天的 7 天 " + dateRange(period.recent) + "　·　上期 " + dateRange(period.previous)));
     head.append(title);
     const hasRecent = period.recent.some(day => allFields.some(field => period.observed(day, field) !== null));
     const numeric = period.metrics.some(metric => metric.active.length || metric.prior.length);
@@ -235,7 +300,7 @@
       const record = element("button", "primary", "记一笔");
       record.type = "button";
       record.onclick = () => window.openLog();
-      empty.append(glyph("book",24), element("h2","","近 7 天暂无健康记录"), element("p","", "记下今天的睡眠、步数或感受，就能在这里按日期回顾。"), record);
+      empty.append(glyph("book",24), element("h2","","本期暂无健康记录"), element("p","", "每期统计到昨天。今天记下的睡眠、步数或感受，将在明天的回顾中出现。"), record);
       view.append(head, empty);
       root.replaceChildren(view);
       return;

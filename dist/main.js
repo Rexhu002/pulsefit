@@ -105,7 +105,7 @@ function renderCategories(){
 }
 function renderJournal(){
  const history=[...metrics.map(m=>m.key),'hrv','restingHeartRate'].flatMap(type=>healthCatalogLogs(type)).filter(row=>row.source!=='demo').sort((a,b)=>b.timestamp.localeCompare(a.timestamp));
- const recent=history.slice(0,3),hasRecords=recent.length>0;
+ const recent=history.slice(0,1),hasRecords=recent.length>0;
  document.getElementById('overview').classList.toggle('has-history',hasRecords);
  const recentBox=document.getElementById('recentlist'),quickBox=document.getElementById('quicklist');
  document.getElementById('tracked').hidden=!hasRecords;
@@ -133,6 +133,24 @@ function renderJournal(){
    b.querySelector('.jrvalue').textContent=row.value;
    b.onclick=()=>editHealthLog(row.date,row.id);recentBox.append(b);
  }
+}
+function arrangeHome(){
+ const lead=document.querySelector('.leadgrid'),hero=document.querySelector('.hero');
+ const insights=document.getElementById('insights'),signals=document.getElementById('signals');
+ const journal=document.getElementById('journal'),strip=document.getElementById('latest-strip');
+ const details=document.getElementById('daily-detail'),trend=document.getElementById('panels');
+ const hasInsight=!insights.hidden && insights.childElementCount>0;
+ const hasWatch=Boolean(signals.querySelector('.bs-card'));
+ const hasHistory=document.getElementById('overview').classList.contains('has-history');
+ lead.append(hasInsight?insights:hero);
+ if(hasWatch)lead.append(signals);
+ else lead.append(hasInsight?hero:journal);
+ if(hasWatch&&hasInsight)details.append(hero);
+ details.prepend(trend);
+ if(!hasInsight)details.append(insights);
+ if(!hasWatch)document.getElementById('signal-slot').append(signals);
+ if(hasHistory&&(hasWatch||hasInsight))strip.append(journal);
+ document.getElementById('overview').classList.toggle('has-highlight',hasInsight);
 }
 const navToggle=document.getElementById('navtoggle'),sidebar=document.querySelector('.sidebar');
 function setNavigation(open){sidebar.classList.toggle('menu-open',open);navToggle.setAttribute('aria-expanded',String(open))}
@@ -162,7 +180,7 @@ window.renderAll=()=>{
  document.getElementById('secondary').hidden=currentView==='home';
  const selected=document.querySelector('[data-view="'+currentView+'"]');
  const title=selected?.textContent?.trim()||'健康总览';document.getElementById('crumbname').textContent=title;document.title=(window.isMockWorkspace?'PulseFit 模拟空间 · ':'PulseFit · ')+title;
- if(currentView==='home'){renderMetrics(healthDay(localKey()));renderJournal();renderBodyCard();renderPanels();renderReviewCards()}
+ if(currentView==='home'){renderMetrics(healthDay(localKey()));renderJournal();renderBodyCard();renderPanels();renderReviewCards();arrangeHome()}
  else if(currentView==='body')renderBodyView();
  else if(currentView==='library')renderLibrary();
  else if(currentView==='review')renderReview();

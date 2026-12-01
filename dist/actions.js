@@ -49,10 +49,15 @@
     const snapshot = raw ? JSON.parse(raw) : null;
     const saved = snapshot?.days ?? {};
     seededThrough = snapshot?.through || "";
-    if (seededThrough < today()) {
-      const fresh = window.createMockHealthDays(new Date(), seededThrough);
-      for (const [date, day] of Object.entries(fresh)) saved[date] ??= day;
-      seededThrough = today();
+    const changed = window.refreshMockHealthDays
+      ? window.refreshMockHealthDays(saved, new Date(), seededThrough)
+      : seededThrough < today();
+    if (changed || seededThrough < today()) {
+      if (!window.refreshMockHealthDays) {
+        const fresh = window.createMockHealthDays(new Date(), seededThrough);
+        for (const [date, day] of Object.entries(fresh)) saved[date] ??= day;
+      }
+      if (seededThrough < today()) seededThrough = today();
       try { localStorage.setItem(storageKey, serialize(saved)); }
       catch { persistent = false; }
     }
@@ -172,6 +177,7 @@
     return logs.reverse().sort(newestFirst);
   };
   function redraw() {
+    renderUndo();
     window.renderAll?.();
     const section = document.querySelector("#secondary [data-secondary-view]");
     if (section) renderSecondary(section.dataset.secondaryView);
@@ -179,17 +185,32 @@
   function mutate(fn, key = today()) {
     if (persistent) days = readDays() || days;
     const day = dayData(key);
-    fn(day);
+    if (fn(day) === false) return false;
     recalc(day);
     save();
     redraw();
+    return true;
   }
   window.addEventListener("storage", event => {
     if (event.key !== null && event.key !== storageKey && (isMockWorkspace || event.key !== legacyStorageKey)) return;
     days = readDays() || {};
     redraw();
   });
+  if (isMockWorkspace) {
+    const refreshSandbox = () => {
+      if (!persistent || document.hidden) return;
+      const fresh = readDays();
+      if (fresh && JSON.stringify(fresh) !== JSON.stringify(days)) {
+        days = fresh;
+        redraw();
+      }
+    };
+    document.addEventListener("visibilitychange", refreshSandbox);
+    window.addEventListener("focus", refreshSandbox);
+    setInterval(refreshSandbox, 60000);
+  }
   function addRecord(day, type, amount, note = "", workoutId = null, stamp = new Date()) {
+    if (dateKey(stamp) !== day.date) stamp = new Date(day.date + "T" + timeNow() + ":00");
     day.logs.push({ id: uid(), type, amount, note, workoutId, source: "manual", mode: "increment",
       timestamp: stamp.toISOString(), time: stamp.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false }) });
   }
@@ -409,8 +430,75 @@
       escapeHtml(log.sourceId) + '</dd></div></dl>' : '<p class="pf-empty">暂无设备测量记录。</p>';
     return openDialog(metricInfo[type].name, details + '<button class="pf-primary" type="submit">关闭</button>', () => true);
   }
+  const undoLifetime = 10 * 60 * 1000;
+  let expiryTimer;
+  function discardExpired() {
+    if (persistent) days = readDays() || days;
+    let changed = false;
+    for (const day of Object.values(days)) {
+      if (!day.removedLogs?.length) continue;
+      const fresh = day.removedLogs.filter(item => Date.now() - item.removedAt < undoLifetime);
+      if (fresh.length !== day.removedLogs.length) { day.removedLogs = fresh; changed = true; }
+    }
+    if (changed) save();
+    renderUndo();
+  }
+  function renderUndo() {
+    clearTimeout(expiryTimer);
+    const recent = Object.values(days).flatMap(day => (day.removedLogs || [])
+      .filter(item => Date.now() - item.removedAt < undoLifetime)
+      .map(item => ({ day: day.date, item }))).sort((a, b) => b.item.removedAt - a.item.removedAt);
+    let bar = document.querySelector(".pf-entry-undo");
+    if (!recent.length) { bar?.remove(); return; }
+    if (!bar) {
+      bar = document.createElement("aside");
+      bar.className = "pf-entry-undo";
+      bar.setAttribute("aria-label", "已删除的记录");
+      bar.innerHTML = '<span role="status"></span><button type="button" data-undo>撤销删除</button><button type="button" data-dismiss aria-label="关闭撤销提示">×</button>';
+      document.body.append(bar);
+    }
+    expiryTimer = setTimeout(discardExpired, Math.max(1, recent.at(-1).item.removedAt + undoLifetime - Date.now()));
+    const { day: key, item } = recent[0];
+    const label = metricInfo[item.record.type]?.name || "健康";
+    bar.querySelector("span").textContent = "已删除" + label + "记录" + (recent.length > 1 ? "（" + recent.length + " 条可撤销）" : "");
+    bar.querySelector("[data-undo]").onclick = () => {
+      let issue = "";
+      mutate(day => {
+        const removed = day.removedLogs?.find(r => r.record.id === item.record.id && r.removedAt === item.removedAt);
+        if (!removed || Date.now() - removed.removedAt >= undoLifetime) { issue = "撤销时间已结束"; return false; }
+        const record = { ...removed.record };
+        if (Object.values(days).some(d => d.logs.some(r => r.id === record.id))) { issue = "这条记录已经存在"; return false; }
+        const linked = record.workoutId && day.schedule.find(w => w.id === record.workoutId);
+        if (linked && day.logs.some(r => r.workoutId === linked.id)) { issue = "该训练已有新的完成记录，请先撤销新的完成记录"; return false; }
+        if (!linked) record.workoutId = null;
+        else { linked.done = true; if (linked.mock) linked.mockEdited = true; }
+        day.logs.splice(Math.min(removed.index, day.logs.length), 0, record);
+        day.removedLogs = day.removedLogs.filter(r => r !== removed);
+      }, key);
+      if (issue) renderUndo();
+      toast(issue || "已恢复记录");
+    };
+    bar.querySelector("[data-dismiss]").onclick = () => mutate(day => {
+      day.removedLogs = (day.removedLogs || []).filter(r => r.record.id !== item.record.id || r.removedAt !== item.removedAt);
+    }, key);
+  }
+  function detachRecord(day, entry) {
+    day.logs = day.logs.filter(row => row.id !== entry.id);
+    const workout = entry.workoutId && day.schedule.find(item => item.id === entry.workoutId);
+    if (workout) {
+      workout.done = day.logs.some(row => row.workoutId === workout.id);
+      if (workout.mock) workout.mockEdited = true;
+    }
+  }
+  function localObservation(key, time) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || key > today() || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return null;
+    const stamp = new Date(key + "T" + time + ":00");
+    if (!Number.isFinite(stamp.getTime()) || dateKey(stamp) !== key || stamp.getHours() !== Number(time.slice(0, 2)) || stamp.getMinutes() !== Number(time.slice(3))) return null;
+    return stamp;
+  }
   function entryForm(type, key, original = null, preset = null) {
     const info = metricInfo[type];
+    const fingerprint = original ? JSON.stringify(original) : null;
     const hasWatch = days[key]?.logs.some(log => log.type === type && log.source === "watch");
     const editingWatch = original?.source === "watch";
     // Watch snapshots retain their identity for re-import. Corrections are manual overrides.
@@ -431,10 +519,10 @@
       controls = '<label>' + info.name + '<div class="pf-input-unit"><input type="number" inputmode="decimal" required name="amount" min="0" max="' + info.max +
         '" step="any" value="' + (original?.amount ?? "") + '"><span>' + info.unit + '</span></div></label>';
     } else {
-      const total = editingWatch || hasWatch || original?.mode === "total" || (!original && type === "steps");
+      const total = !original?.workoutId && (editingWatch || hasWatch || original?.mode === "total" || (!original && type === "steps"));
       const amount = original?.amount ?? "";
-      const allowIncrement = !editingWatch && !hasWatch;
-      controls = '<label>记录方式<select name="mode"><option value="total"' + (total ? ' selected' : '') + '>当日总量</option>' +
+      const allowIncrement = Boolean(original?.workoutId) || (!editingWatch && !hasWatch);
+      controls = '<label>记录方式<select name="mode">' + (original?.workoutId ? '' : '<option value="total"' + (total ? ' selected' : '') + '>当日总量</option>') +
         (allowIncrement ? '<option value="increment"' + (total ? '' : ' selected') + '>新增数量</option>' : '') + '</select></label>' +
         '<label>' + info.name + '<div class="pf-input-unit"><input type="number" inputmode="' + (info.decimal ? 'decimal' : 'numeric') + '" required name="amount" min="0" max="' + info.max + '" step="' + (info.decimal ? 'any' : '1') + '" value="' + amount +
         '"><span>' + info.unit + '</span></div></label>' +
@@ -442,9 +530,10 @@
     }
     const title = (original ? "编辑" : "记录") + info.name;
     const el = openDialog(title, sourceNote + controls + '<div class="pf-form-pair"><label>日期<input type="date" name="day" max="' + today() + '" value="' + key +
-      '" required' + (original ? ' readonly' : '') + '></label><label>时间<input type="time" required name="time" value="' + stamp + '"></label></div>' +
+      '" required' + (editingWatch ? ' readonly' : '') + '></label><label>时间<input type="time" required name="time" value="' + stamp + '"></label></div>' +
       '<label>备注 <span class="pf-optional">（选填）</span><input name="note" maxlength="80" value="' + escapeHtml(original?.note || "") + '"></label>' +
-      '<button class="pf-primary" type="submit">保存记录</button>', (form, formEl) => {
+      '<p class="pf-entry-issue" role="alert" hidden></p><button class="pf-primary" type="submit">保存记录</button>' +
+      (original?.source === "manual" ? '<button type="button" class="pf-entry-delete">删除记录</button>' : ''), (form, formEl) => {
       const chosenDay = form.get("day");
       const chosenTime = form.get("time");
       let amount = null;
@@ -477,118 +566,256 @@
           return false;
         }
       }
-      const observed = original?.timestamp && chosenDay === key && chosenTime === original.time
-        ? new Date(original.timestamp) : new Date(chosenDay + "T" + chosenTime + ":00");
-      if (!original && dateKey(observed) === today() && chosenTime === timeNow()) observed.setSeconds(new Date().getSeconds(), new Date().getMilliseconds());
-      mutate(day => {
-        const existing = original && !editingWatch ? day.logs.find(row => row.id === original.id) : null;
-        const entry = { id: existing?.id || uid(), type, source: "manual", mode, amount, mood, body,
-          timestamp: observed.toISOString(), time: chosenTime, note: String(form.get("note")).trim(), workoutId: existing?.workoutId || null };
-        if (type === "sleep") {
-          day.logs = day.logs.filter(row => row.type !== "sleep" || row.source === "watch");
-          day.logs.push(entry);
-        } else if (existing) {
-          Object.assign(existing, entry);
-          if (existing.workoutId) {
-            const workout = day.schedule.find(item => item.id === existing.workoutId);
-            if (workout) workout.duration = amount;
-          }
-        } else day.logs.push(entry);
-      }, chosenDay);
+      const localStamp = localObservation(chosenDay, chosenTime);
+      const issueEl = formEl.querySelector(".pf-entry-issue");
+      const report = text => { issueEl.hidden = false; issueEl.textContent = text; return false; };
+      if (!localStamp || (editingWatch && chosenDay !== key)) return report("请选择有效的记录日期和本地时间。");
+      const previousStamp = original?.timestamp ? new Date(original.timestamp) : null;
+      const sameTime = previousStamp && chosenDay === key && chosenTime === original.time &&
+        dateKey(previousStamp) === chosenDay && previousStamp.getHours() === localStamp.getHours() && previousStamp.getMinutes() === localStamp.getMinutes();
+      const observed = sameTime ? previousStamp : localStamp;
+      const now = new Date();
+      if (!original && Math.floor(observed.getTime() / 60000) === Math.floor(now.getTime() / 60000)) observed.setSeconds(now.getSeconds(), now.getMilliseconds());
+      const moving = original && chosenDay !== key;
+      const ok = mutate(from => {
+        const live = original && from.logs.find(row => row.id === original.id);
+        if (original && (!live || JSON.stringify(live) !== fingerprint)) return report("这条记录已在其他位置更改，请重新打开。");
+        const dest = moving ? dayData(chosenDay) : from;
+        if (moving && dest.logs.some(row => row.id === live.id)) return report("目标日期已有相同标识的记录。");
+        if (moving && type === "sleep" && dest.logs.some(row => row.type === "sleep" && row.source !== "watch"))
+          return report("目标日期已有睡眠记录。请先检查那一天的记录，再修改日期。");
+        if (moving && mode === "increment" && dest.logs.some(row => row.type === type && row.source === "watch") && !original.workoutId)
+          return report("该日已有手表累计值，请选择当日总量后保存。");
+        const existing = live && !editingWatch ? live : null;
+        const entry = { ...existing, id: existing?.id || uid(), type, source: "manual", mode, amount, mood, body,
+          timestamp: observed.toISOString(), time: chosenTime, note: String(form.get("note") || "").trim(), workoutId: moving ? null : existing?.workoutId || null };
+        if (existing?.mock) entry.mockEdited = true;
+        if (moving) detachRecord(from, existing);
+        if (existing && !moving) {
+          dest.logs[dest.logs.indexOf(existing)] = entry;
+          const plan = entry.workoutId && dest.schedule.find(row => row.id === entry.workoutId);
+          if (plan) { plan.duration = amount; plan.done = true; if (plan.mock) plan.mockEdited = true; }
+        } else {
+          if (type === "sleep" && !moving) dest.logs = dest.logs.filter(row => row.type !== "sleep" || row.source === "watch");
+          dest.logs.push(entry);
+        }
+        if (moving) recalc(dest);
+      }, original ? key : chosenDay);
+      if (!ok) return false;
       toast("健康记录已保存");
     });
+    const del = el.querySelector(".pf-entry-delete");
+    if (del) del.onclick = () => {
+      const ok = mutate(day => {
+        const index = day.logs.findIndex(row => row.id === original.id && row.source === "manual");
+        const record = day.logs[index];
+        if (!record || JSON.stringify(record) !== fingerprint) return false;
+        day.removedLogs = (day.removedLogs || []).filter(item => Date.now() - item.removedAt < undoLifetime);
+        day.removedLogs.push({ record: { ...record }, index, removedAt: Date.now() });
+        detachRecord(day, record);
+      }, key);
+      if (ok) el.close();
+      else { const issue = el.querySelector(".pf-entry-issue"); issue.hidden = false; issue.textContent = "记录已更改，请重新打开。"; }
+    };
     return el;
   }
+  if (Object.values(days).some(day => day.removedLogs?.length)) discardExpired();
   window.editHealthLog = editHealthLog;
-  function addWorkout() {
-    openDialog("添加训练",
-      '<label>训练名称<input name="title" maxlength="36" required placeholder="例如，傍晚慢跑"></label>' +
-      '<label>训练类型<select name="type" required>' + '<option value="">请选择</option>' + optionList(workoutInfo, "") + '</select></label>' +
-      '<div class="pf-form-pair"><label>开始时间<input type="time" required name="time"></label>' +
-      '<label>预计时长<div class="pf-input-unit"><input name="duration" type="number" min="1" max="1440" step="1" required><span>分钟</span></div></label></div>' +
-      '<button class="pf-primary" type="submit">加入今日计划</button>',
+  let planDate = "";
+  function addWorkout(original = null, fromDate = planDate || today()) {
+    const value = key => escapeHtml(original?.[key] ?? "");
+    openDialog(original ? "调整训练" : "添加训练",
+      '<label>训练名称<input name="title" maxlength="36" required placeholder="例如，傍晚慢跑" value="' + value("title") + '"></label>' +
+      '<label>训练类型<select name="type" required><option value="">请选择</option>' + optionList(workoutInfo, original?.type) + '</select></label>' +
+      '<div class="pf-form-pair"><label>计划日期<input type="date" required name="day" value="' + escapeHtml(fromDate) + '"></label>' +
+      '<label>开始时间<input type="time" required name="time" value="' + value("time") + '"></label></div>' +
+      '<label>预计时长<div class="pf-input-unit"><input name="duration" type="number" min="1" max="1440" step="1" required value="' + value("duration") + '"><span>分钟</span></div></label>' +
+      '<button class="pf-primary" type="submit">' + (original ? "保存调整" : "加入训练计划") + '</button>',
       (form, formEl) => {
         const title = String(form.get("title")).trim();
         if (!title) {
-          const field = formEl.elements.title;
-          field.setCustomValidity("请输入训练名称");
-          field.reportValidity();
-          field.oninput = () => field.setCustomValidity("");
+          const input = formEl.elements.title;
+          input.setCustomValidity("请输入训练名称");
+          input.reportValidity();
+          input.oninput = () => input.setCustomValidity("");
           return false;
         }
+        const targetDate = form.get("day");
+        let saved = false;
         mutate(day => {
-          day.schedule.push({ id: uid(), source: "manual", title, type: form.get("type"), time: form.get("time"), duration: Number(form.get("duration")), done: false });
-          day.schedule.sort((a, b) => a.time.localeCompare(b.time));
-        });
-        toast("训练已加入今日计划");
+          const current = original ? day.schedule.find(row => row.id === original.id) : { id: uid(), done: false, source: "manual" };
+          if (!current || current.done) return;
+          if (original && fromDate !== targetDate) day.schedule = day.schedule.filter(row => row.id !== original.id);
+          if (current.mock) current.mockEdited = true;
+          Object.assign(current, { title, type: form.get("type"), time: form.get("time"), duration: Number(form.get("duration")) });
+          const target = dayData(targetDate);
+          if (!original || fromDate !== targetDate) target.schedule.push(current);
+          target.schedule.sort((a,b) => a.time.localeCompare(b.time));
+          planDate = targetDate;
+          saved = true;
+        }, fromDate);
+        toast(saved ? original ? "训练计划已更新" : "训练已加入计划" : "训练已变更，请重新打开");
       });
   }
   const workoutGlyph = workout => {
     const info = workoutInfo[workout.type] || workoutInfo.run;
     return '<span class="pf-glyph pf-' + (workoutInfo[workout.type] ? workout.type : "run") + '">' + icon(info.icon, 24) + '</span>';
   };
-  function showWorkout(index) {
-    const workout = dayData().schedule[index];
+  function confirmCancelWorkout(workout,key) {
+    const el = openDialog("取消训练",
+      '<p class="pf-plan-question">从 ' + escapeHtml(key) + ' 的计划中移除「' + escapeHtml(workout.title) + '」？</p>' +
+      '<div class="pf-plan-buttons"><button type="button" class="pf-plan-secondary" data-keep>保留训练</button><button class="pf-plan-cancel" type="submit">确认取消</button></div>',
+      () => {
+        let removed = false;
+        mutate(day => {
+          const index = day.schedule.findIndex(row => row.id === workout.id && !row.done);
+          if (index < 0) return;
+          day.schedule.splice(index,1);
+          removed = true;
+        },key);
+        toast(removed ? "训练已取消" : "训练已变更，请重新打开");
+      });
+    el.querySelector("[data-keep]").onclick = () => el.close();
+    el.querySelector("[data-keep]").focus();
+  }
+  function showWorkout(index, key = today()) {
+    const workout = days[key]?.schedule[index];
     if (!workout) return;
     const done = workout.done;
-    openDialog(workout.title,
+    const canLog = key <= today();
+    const el = openDialog(workout.title,
       '<div class="pf-detail-type">' + workoutGlyph(workout) + '<strong>' + (workoutInfo[workout.type]?.name || "训练") + '</strong>' +
       '<span class="pf-status ' + (done ? "complete" : "") + '">' + (done ? "已完成" : "待完成") + '</span></div>' +
-      '<dl class="pf-details"><div><dt>计划时间</dt><dd>今天 ' + escapeHtml(workout.time) + '</dd></div><div><dt>训练时长</dt><dd>' + format(workout.duration) + ' 分钟</dd></div></dl>' +
-      '<button class="pf-primary ' + (done ? "pf-subtle" : "") + '" type="submit">' + (done ? "撤销完成" : "完成训练并记录时长") + '</button>',
+      '<dl class="pf-details"><div><dt>计划时间</dt><dd>' + (key === today() ? "今天" : escapeHtml(key)) + ' ' + escapeHtml(workout.time) + '</dd></div><div><dt>训练时长</dt><dd>' + format(workout.duration) + ' 分钟</dd></div></dl>' +
+      (done || canLog ? '<button class="pf-primary ' + (done ? "pf-subtle" : "") + '" type="submit">' + (done ? "撤销完成" : "完成训练并记录时长") + '</button>' : '') +
+      (done ? '' : '<div class="pf-plan-buttons"><button type="button" class="pf-plan-secondary" data-adjust>调整训练</button><button type="button" class="pf-plan-secondary" data-cancel>取消训练</button></div>'),
       () => {
+        if (!done && !canLog) return false;
+        let changed = false;
         mutate(day => {
           const current = day.schedule.find(row => row.id === workout.id);
           if (!current || current.done !== done) return;
-          if (!done) addRecord(day, "minutes", current.duration, current.title, current.id);
-          else {
-            day.logs = day.logs.filter(item => item.workoutId !== current.id);
-          }
+          if (!done) {
+            const stamp = key === today() ? new Date() : new Date(key + "T" + current.time + ":00");
+            addRecord(day,"minutes",current.duration,current.title,current.id,stamp);
+          } else day.logs = day.logs.filter(item => item.workoutId !== current.id);
+          if (current.mock) current.mockEdited = true;
           current.done = !done;
-        });
-        toast(done ? "已撤销训练完成记录" : "训练完成，运动时长已更新");
+          changed = true;
+        },key);
+        toast(changed ? done ? "已撤销训练完成记录" : "训练完成，运动时长已更新" : "训练已变更，请重新打开");
       });
+    if (!done) {
+      el.querySelector("[data-adjust]").onclick = () => addWorkout(workout,key);
+      el.querySelector("[data-cancel]").onclick = () => confirmCancelWorkout(workout,key);
+    }
   }
-  let filter = "all";
+
+  const recordFilters = { type:"all", range:"7", from:"", to:"", page:1 };
+  const pageSize = 20;
+
+  function recordsCard(card) {
+    card.innerHTML = '<div class="pf-card-head"><h2>记录明细</h2><span class="pf-records-count" aria-live="polite"></span></div>' +
+      '<div class="pf-records-filters"><label>记录类型<select class="pf-filter" aria-label="筛选记录类型"><option value="all">全部类型</option>' +
+      optionList(metricInfo,recordFilters.type) + '</select></label><label>日期范围<select class="pf-filter" aria-label="筛选日期范围" data-range>' +
+      '<option value="7">近 7 天</option><option value="30">近 30 天</option><option value="all">全部日期</option><option value="custom">自定义日期</option></select></label>' +
+      '<div class="pf-records-custom" hidden><label>开始日期<input type="date" data-from></label><label>结束日期<input type="date" data-to></label></div></div>' +
+      '<div class="pf-records-results"></div><div class="pf-records-pages"></div>';
+    const type = card.querySelector('.pf-filter');
+    const range = card.querySelector('[data-range]');
+    const custom = card.querySelector('.pf-records-custom');
+    const from = card.querySelector('[data-from]');
+    const to = card.querySelector('[data-to]');
+    const count = card.querySelector('.pf-records-count');
+    const results = card.querySelector('.pf-records-results');
+    const pages = card.querySelector('.pf-records-pages');
+    range.value = recordFilters.range;
+    from.value = recordFilters.from;
+    to.value = recordFilters.to;
+    function renderList() {
+      custom.hidden = range.value !== "custom";
+      const end = range.value === "custom" ? to.value : today();
+      from.max = to.value || today();
+      to.min = from.value;
+      to.max = today();
+      let start = "";
+      if (range.value === "custom") start = from.value;
+      else if (range.value !== "all") {
+        const first = new Date();
+        first.setDate(first.getDate() - Number(range.value) + 1);
+        start = dateKey(first);
+      }
+      const entries = Object.keys(days).filter(key => (!start || key >= start) && (!end || key <= end)).sort().reverse()
+        .flatMap(key => window.healthDayLogs(key).filter(log => type.value === "all" || log.type === type.value));
+      const pageCount = Math.max(1,Math.ceil(entries.length/pageSize));
+      recordFilters.page = Math.min(recordFilters.page,pageCount);
+      const offset = (recordFilters.page - 1) * pageSize;
+      count.textContent = "共 " + format(entries.length) + " 条记录";
+      let groupDate = "";
+      results.innerHTML = entries.slice(offset,offset+pageSize).map(log => {
+        let heading = "";
+        if (groupDate !== log.date) {
+          groupDate = log.date;
+          heading = '<h3 class="pf-log-day">' + (log.date === today() ? "今天 · " : "") + escapeHtml(log.date) + '</h3>';
+        }
+        const source = log.mock ? (log.source === "watch" ? "模拟手表" : "模拟记录") : sourceNames[log.source] || "历史记录";
+        return heading + '<button type="button" class="pf-record-row" data-date="' + escapeHtml(log.date) + '" data-entry="' + escapeHtml(log.id) +
+          '"><span class="pf-glyph pf-' + log.type + '">' + icon(metricInfo[log.type].icon,21) + '</span><span class="pf-row-title"><strong>' +
+          escapeHtml(log.note || log.label) + '</strong><small>' + escapeHtml(log.time + ' · ' + source + (log.note ? ' · ' + log.label : '')) +
+          '</small></span><b>' + escapeHtml(log.value) + '</b><span class="pf-chevron" aria-hidden="true">›</span></button>';
+      }).join("") || '<p class="pf-empty">此范围内没有符合条件的记录。</p>';
+      results.querySelectorAll('[data-entry]').forEach(button => button.onclick = () => editHealthLog(button.dataset.date,button.dataset.entry));
+      pages.hidden = pageCount <= 1;
+      pages.innerHTML = pageCount <= 1 ? "" : '<button type="button" data-prev ' + (recordFilters.page === 1 ? "disabled" : "") + '>上一页</button>' +
+        '<span aria-live="polite">' + recordFilters.page + ' / ' + pageCount + ' 页</span><button type="button" data-next ' + (recordFilters.page === pageCount ? "disabled" : "") + '>下一页</button>';
+      function turnPage(step) {
+        recordFilters.page += step;
+        renderList();
+        const first = results.querySelector('[data-entry]');
+        if (first) first.focus();
+      }
+      if (pageCount > 1) {
+        pages.querySelector('[data-prev]').onclick = () => turnPage(-1);
+        pages.querySelector('[data-next]').onclick = () => turnPage(1);
+      }
+    }
+    function changeFilters() {
+      Object.assign(recordFilters,{ type:type.value, range:range.value, from:from.value, to:to.value, page:1 });
+      renderList();
+    }
+    for (const field of [type,range,from,to]) field.onchange = changeFilters;
+    renderList();
+  }
+
   function renderSecondary(view) {
     const host = document.getElementById("secondary");
     if (!host || (view !== "plan" && view !== "records")) return;
-    const plan = view === "plan";
-    const data = dayData();
-    const heading = plan ? "训练计划" : "健康记录";
-    const done = data.schedule.filter(workout => workout.done).length;
+    const plan = view === "plan", key = planDate || today();
+    const schedule = days[key]?.schedule || [];
     const shell = document.createElement("section");
     shell.className = "pf-secondary";
     shell.dataset.secondaryView = view;
-    shell.innerHTML = '<header class="pf-view-header"><div><div class="pf-eyebrow">' + (plan ? "TRAINING PLAN" : "HEALTH RECORDS") + '</div><h1>' + heading + '</h1></div>' +
+    shell.innerHTML = '<header class="pf-view-header"><div><div class="pf-eyebrow">' + (plan ? "TRAINING PLAN" : "HEALTH RECORDS") + '</div><h1>' + (plan ? "训练计划" : "健康记录") + '</h1></div>' +
       '<button type="button" class="pf-primary pf-create"><span aria-hidden="true">＋</span>' + (plan ? "添加训练" : "添加记录") + '</button></header>';
     const card = document.createElement("div");
     card.className = "pf-list-card";
     if (plan) {
-      card.innerHTML = '<div class="pf-card-head"><h2>今日训练</h2>' + (data.schedule.length ? '<span class="pf-progress-label">已完成 ' + done + ' / ' + data.schedule.length + '</span>' : '') + '</div>' +
-        (data.schedule.length ? '<div class="pf-progress"><i style="width:' + (done / data.schedule.length * 100) + '%"></i></div>' : '') +
-        (data.schedule.length ? data.schedule.map((row, i) => '<button class="pf-workout-row" data-workout="' + i + '">' + workoutGlyph(row) +
+      const done = schedule.filter(workout => workout.done).length;
+      card.innerHTML = '<div class="pf-card-head pf-plan-heading"><h2>' + (key === today() ? '今日训练' : '当日训练') + '</h2><label>计划日期 <input type="date" data-plan-date required value="' + escapeHtml(key) + '"></label></div>' +
+        (schedule.length ? '<div class="pf-plan-summary"><span class="pf-progress-label">已完成 ' + done + ' / ' + schedule.length + '</span><div class="pf-progress"><i style="width:' + (done / schedule.length * 100) + '%"></i></div></div>' : '') +
+        (schedule.length ? schedule.map((row,i) => '<button class="pf-workout-row" data-workout="' + i + '">' + workoutGlyph(row) +
         '<span class="pf-row-title"><strong>' + escapeHtml(row.title) + '</strong><small>' + escapeHtml(row.time) + ' · ' + format(row.duration) + ' 分钟</small></span>' +
         '<span class="pf-status ' + (row.done ? "complete" : "") + '">' + (row.done ? "已完成" : "待完成") + '</span>' +
-        '<span class="pf-chevron" aria-hidden="true">›</span></button>').join("") : '<p class="pf-empty">今天还没有训练计划。</p>');
-      card.querySelectorAll("[data-workout]").forEach(button => button.onclick = () => showWorkout(Number(button.dataset.workout)));
-    } else {
-      const groups = Object.values(days).filter(day => day?.logs?.length).sort((a, b) => String(b.date).localeCompare(a.date));
-      const logList = groups.map(day => {
-        const logs = day.logs.filter(log => metricInfo[log.type] && (filter === "all" || log.type === filter)).reverse().sort((a, b) => b.time.localeCompare(a.time));
-        if (!logs.length) return "";
-        return '<h3 class="pf-log-day">' + (day.date === today() ? "今天 · " : "") + escapeHtml(day.date) + '</h3>' +
-          logs.map(log => {
-            const info = metricInfo[log.type];
-            return '<button type="button" class="pf-record-row" data-date="' + escapeHtml(day.date) + '" data-entry="' + escapeHtml(log.id) + '"><span class="pf-glyph pf-' + log.type + '">' + icon(info.icon, 21) + '</span><span class="pf-row-title"><strong>' + escapeHtml(log.note || info.name) + '</strong>' +
-              '<small>' + escapeHtml(log.time) + ' · ' + (log.mock ? (log.source === "watch" ? "模拟手表" : "模拟记录") : sourceNames[log.source] || "历史记录") + (log.note ? ' · ' + info.name : '') + '</small></span><b>' + escapeHtml(displayValue(log)) + '</b><span class="pf-chevron" aria-label="查看记录">›</span></button>';
-          }).join("");
-      }).join("");
-      card.innerHTML = '<div class="pf-card-head"><h2>记录明细</h2><select aria-label="筛选记录类型" class="pf-filter"><option value="all">全部类型</option>' +
-        optionList(metricInfo, filter) + '</select></div>' + (logList || '<p class="pf-empty">暂无此类记录。</p>');
-      card.querySelectorAll("[data-entry]").forEach(button => button.onclick = () => editHealthLog(button.dataset.date, button.dataset.entry));
-      card.querySelector("select").onchange = event => { filter = event.target.value; renderSecondary("records"); };
-    }
+        '<span class="pf-chevron" aria-hidden="true">›</span></button>').join("") : '<p class="pf-empty">这一天还没有训练计划。</p>');
+      const dateInput = card.querySelector('[data-plan-date]');
+      dateInput.onchange = () => {
+        if (!dateInput.value) return;
+        planDate = dateInput.value;
+        renderSecondary("plan");
+        host.querySelector('[data-plan-date]').focus();
+      };
+      card.querySelectorAll('[data-workout]').forEach(button => button.onclick = () => showWorkout(Number(button.dataset.workout),key));
+    } else recordsCard(card);
     shell.append(card);
     host.replaceChildren(shell);
     shell.querySelector(".pf-create").onclick = () => plan ? addWorkout() : openLog();

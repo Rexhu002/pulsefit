@@ -66,7 +66,8 @@
       if (!Number.isFinite(t.getTime())) continue;
       const day = row.date || dateKey(t);
       const previous = byDay.get(day);
-      if (!previous || new Date(previous.timestamp) <= t) byDay.set(day, row);
+      // The catalog returns newest records first, including the last saved record on timestamp ties.
+      if (!previous || new Date(previous.timestamp) < t) byDay.set(day, row);
     }
     return byDay;
   }
@@ -78,8 +79,11 @@
       return { date, row: byDay.get(date) || null };
     });
   }
-  function baseline(days) {
-    const prior = days.slice(0,-1).filter(d=>d.row).map(d=>d.row.amount).sort((a,b)=>a-b);
+  function selectedDay(days, view) {
+    return days.find(day => day.date === view.date && day.row) || days.at(-1);
+  }
+  function baseline(priorDays) {
+    const prior = priorDays.map(d=>d.row.amount).sort((a,b)=>a-b);
     if (!prior.length) return null;
     const half = Math.floor(prior.length / 2);
     return prior.length % 2 ? prior[half] : (prior[half - 1] + prior[half]) / 2;
@@ -102,7 +106,7 @@
     }
     return p;
   }
-  function chart(days,key,full,view = personal) {
+  function chart(days,key,full,view = personal,reference = null) {
     const cfg=signals[key], wrap=el('div',full?'bs-plot':'bs-spark');
     setTheme(wrap,key);
     const recorded=days.filter(d=>d.row).map(d=>d.row.amount);
@@ -144,11 +148,10 @@
     }
     const plot=el('div','bs-draw');
     plot.append(svg);
-    const ref=baseline(days);
-    if (full && Number.isFinite(ref)) {
+    if (full && Number.isFinite(reference)) {
       const line=el('div','bs-baseline');
       line.setAttribute('aria-hidden','true');
-      line.style.top=projection(ref)/height*100+'%';
+      line.style.top=projection(reference)/height*100+'%';
       plot.append(line);
     }
     for(const {day,point} of dots) {
@@ -157,7 +160,7 @@
       marker.style.left=point.x/width*100+'%';marker.style.top=point.y/height*100+'%';
       if(full) {
         marker.setAttribute('aria-label',(view.example ? '示例 ' : '')+day.date+'，'+display(day.row.amount)+' '+cfg.unit);
-        marker.setAttribute('aria-pressed', String(day.date===(view.date || days.at(-1).date)));
+        marker.setAttribute('aria-pressed', String(day===selectedDay(days,view)));
         marker.title=(view.example ? '示例 ' : '')+day.date+' · '+display(day.row.amount)+' '+cfg.unit;
       }
       plot.append(marker);
@@ -180,10 +183,26 @@
     title.append(glyph(cfg.icon,17),el('strong','',cfg.title),el('small','',cfg.abbr));
     const readout=el('span','bs-readout');
     readout.append(el('b','',display(last?.amount)),el('small','',cfg.unit));
-    const meta=el('span','bs-time',last ? latestTime(last.timestamp) : '暂无测量');
+    const meta=el('span','bs-time',last ? latestTime(last.timestamp) + (last.mock ? ' · 模拟' : '') : '暂无测量');
     const info=el('span','bs-row-data');info.append(title,readout,meta);
     row.append(info,chart(days,key,false));
     return row;
+  }
+  function watchSources() {
+    const latest = Object.keys(signals).map(key => series(key,1).at(-1).row).filter(Boolean);
+    const mock = latest.filter(row => row.mock).length;
+    if (mock && mock === latest.length) return '测量来源：模拟手表';
+    return mock ? '测量来源：含模拟手表' : '测量来源：手表导入';
+  }
+  function sourceLabel(row) {
+    if (!row) return '';
+    if (row.mock) return row.source === 'watch' ? '模拟手表' : '模拟记录';
+    return {watch:'手表导入',manual:'手动记录',legacy:'历史记录',mixed:'多种来源',demo:'示例手表'}[row.source] || '来源未注明';
+  }
+  function clock(row) {
+    if (!row?.timestamp) return row?.time || '';
+    const d=new Date(row.timestamp);
+    return Number.isFinite(d.getTime()) ? String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0') : row.time || '';
   }
   function hasReadings() {
     return Object.values(actualReadings()).some(row => Number.isFinite(row?.amount));
@@ -211,7 +230,7 @@
     head.append(el('h2','','身体信号'),button('bs-detail-link','查看趋势',()=>window.navigateTo('body')));
     const list=el('div','bs-rows');list.append(rowCard('hrv'),rowCard('restingHeartRate'));
     const footer=el('div','bs-card-foot');
-    footer.append(el('span','',window.isMockWorkspace?'来源：模拟手表':'来源：手表导入'),button('bs-source-link','设备与来源',devices));
+    footer.append(el('span','',watchSources()),button('bs-source-link','设备与来源',devices));
     card.append(head,list,footer);
     host.replaceChildren(card);
   };
@@ -223,13 +242,16 @@
     setTheme(card,key);
     const top=el('span','bs-stat-head');top.append(glyph(cfg.icon,20),el('strong','',cfg.title),el('small','',cfg.abbr));
     const val=el('span','bs-detail-number');val.append(el('b','',display(last?.amount)),el('small','',cfg.unit));
-    const left=el('span','bs-stat-data');left.append(val,el('span','bs-time', last ? latestTime(last.timestamp, view.example) : '暂无测量'));
+    const left=el('span','bs-stat-data');left.append(val,el('span','bs-time', last ? '最近测量 · ' + latestTime(last.timestamp, view.example) + (last.mock ? ' · 模拟' : '') : '暂无测量'));
     const content=el('span','bs-stat-content');content.append(left,chart(days,key,false,view));
     card.append(top,content);return card;
   }
   function chartDetail(view) {
     const key=view.signal,range=view.range,cfg=signals[key],days=series(key,range,view.example);
-    const baselineName = view.example ? '示例基线' : '个人基线';
+    const selected=selectedDay(days,view);
+    const prior=days.filter(day => day.row && day.date < selected.date);
+    const simulated = prior.filter(day => day.row.mock).length;
+    const baselineName = view.example ? '示例基线' : simulated && simulated === prior.length ? '模拟基线' : simulated ? '含模拟值的基线' : '个人基线';
     const card=el('article','bs-detail-chart bs-box');setTheme(card,key);
     const h=el('div','bs-head');h.append(el('h2','',cfg.title+'趋势'));
     const buttons=el('div','bs-mode');buttons.setAttribute('role','group');buttons.setAttribute('aria-label','身体信号趋势范围');
@@ -240,43 +262,71 @@
     h.append(buttons);
     const sub=el('div','bs-chart-legend');
     sub.append(el('span','',(view.example?'示例时段 · ':'')+days[0].date+' 至 '+days.at(-1).date));
-    const base=baseline(days);
+    const base=baseline(prior);
     if (base!==null) sub.append(el('span','bs-base-legend',baselineName+' '+display(base)+' '+cfg.unit));
-    const selected=days.find(day=>day.date===view.date && day.row) || days.at(-1);
     const detail=el('div','bs-selection');
-    detail.append(el('span','',(view.example?'示例 ':'')+selected.date),el('b','',selected.row?display(selected.row.amount)+' '+cfg.unit:'暂无测量'),
-      el('small','',selected.row ? (view.example?'示例手表':selected.row.deviceId || '手表导入') : ''));
-    card.append(h,sub,chart(days,key,true,view),detail);
+    detail.append(el('span','',(view.example?'示例测量 ':'所选测量 ')+selected.date+' '+clock(selected.row)),el('b','',selected.row?display(selected.row.amount)+' '+cfg.unit:'暂无测量'),
+      el('small','',selected.row ? [sourceLabel(selected.row),selected.row.deviceId].filter((v,i,arr)=>v && arr.indexOf(v)===i).join(' · ') : ''));
+    card.append(h,sub,chart(days,key,true,view,base),detail);
     const rollup=el('div','bs-metrics');
-    const count=days.filter(day=>day.row).length, latest=days.at(-1).row?.amount;
-    for(const [label,value] of [['有记录的天数',count+' / '+range+' 天'],[baselineName,base===null?'暂无':display(base)+' '+cfg.unit],['最近值与基线差',base===null?'—':delta(latest,base)+' '+cfg.unit]]) {
+    const count=days.filter(day=>day.row).length;
+    for(const [label,value] of [['有记录的天数',count+' / '+range+' 天'],[baselineName,base===null?'暂无':display(base)+' '+cfg.unit],['所选值与基线差',base===null?'—':delta(selected.row?.amount,base)+' '+cfg.unit]]) {
       const item=el('div','');item.append(el('span','',label),el('strong','',value));rollup.append(item);
     }
-    card.append(rollup,el('p','bs-note',baselineName+'取所选区间内、最近测量日之前各日最后一次测量的中位数。'));
+    const note = prior.length
+      ? baselineName+'取本区间内早于 '+selected.date+' 的 '+prior.length+' 个记录日，各日末次测量的中位数。'
+      : '区间内所选日期之前尚无测量，暂无参考基线。';
+    const heterogeneous = new Set([...prior,selected].filter(day=>day.row).map(day=>JSON.stringify([day.row.sourceId,day.row.deviceId]))).size > 1;
+    card.append(rollup,el('p','bs-note',note+(heterogeneous ? ' 对照涉及不同设备或数据源。' : '')));
     return card;
   }
-  function contextNotes() {
+  function contextNotes(selected) {
     const wrap=el('div','bs-notes');
     const device=el('article','bs-box bs-note-card');
     device.append(el('h2','','测量来源'));
-    const last=series(personal.signal,personal.range).at(-1).row;
-    device.append(el('p','',(last ? (last.deviceId || '导入设备')+' · '+(last.sourceId || '手表数据导入') : '尚未导入此项手表测量。')));
-    device.append(button('bs-text-action','查看设备与来源',()=>window.navigateTo('devices')));
+    if (selected.row) {
+      const row=selected.row;
+      device.append(el('p','',[row.deviceId,row.sourceId].filter(Boolean).join(' · ') || sourceLabel(row)),
+        el('small','bs-time',[selected.date,clock(row),sourceLabel(row)].filter(Boolean).join(' · ')));
+    } else device.append(el('p','','所选日期暂无测量。'));
+    device.append(button('bs-text-action','查看设备与来源',devices));
+
     const note=el('article','bs-box bs-note-card');
-    const today=dateKey(new Date()),day=window.healthDay?.(today);
-    note.append(el('h2','','今日身心感受'));
-    if (day?.feeling) {
-      const f=day.feeling;
-      note.append(el('p','',[f.mood,f.body].filter(Boolean).join(' · ')),el('small','bs-time',[f.time,day.metricSources?.feeling==='demo'?'示例记录':'个人记录'].filter(Boolean).join(' · ')));
-    } else note.append(el('p','','今天还没有身心记录。'));
-    note.append(button('bs-text-action','记录感受',()=>window.openLog('feeling')));
+    const head=el('div','bs-context-head');
+    head.append(el('h2','','同日对照'),el('time','bs-time',selected.date));
+    note.append(head);
+    const day=window.healthDay(selected.date),logs=window.healthDayLogs(selected.date);
+    const sleep=el('div','bs-context-row');
+    sleep.append(el('strong','','睡眠'));
+    if (Number.isFinite(day.sleep)) {
+      const source=day.metricSources.sleep;
+      const matching=logs.filter(log=>log.type==='sleep' && (source==='mixed' || log.source===source));
+      const manual=matching.find(row=>row.source==='manual' && row.mode==='total');
+      const sample=source==='manual' && manual ? manual : matching[0];
+      const amount=Math.round(day.sleep), hours=Math.floor(amount/60),minutes=amount%60;
+      const label=source==='mixed'?'多种来源':sourceLabel(sample);
+      const suffix=source==='mixed'?'最近记录':'记录时间';
+      sleep.append(el('span','bs-context-value',hours+'小时'+minutes+'分'),
+        el('small','bs-context-meta',[label,clock(sample)?suffix+' '+clock(sample):''].filter(Boolean).join(' · ')));
+    } else sleep.append(el('span','bs-context-missing','当日未记录'));
+    const feeling=el('div','bs-context-row');
+    feeling.append(el('strong','','感受'));
+    if (day.feeling) {
+      const sample=logs.find(row=>row.type==='feeling' && row.source===day.metricSources.feeling);
+      feeling.append(el('span','bs-context-value',[day.feeling.mood,day.feeling.body].filter(Boolean).join(' · ')),
+        el('small','bs-context-meta',[sourceLabel(sample),day.feeling.time || clock(sample)].filter(Boolean).join(' · ')));
+    } else feeling.append(el('span','bs-context-missing','当日未记录'));
+    note.append(sleep,feeling);
+    if (window.showDayRecords) note.append(button('bs-text-action','查看当日记录',()=>window.showDayRecords(selected.date)));
     wrap.append(device,note);
     return wrap;
   }
   function reportPanels(view) {
     const stats=el('div','bs-stat-grid');
     stats.append(detailCard('hrv',view),detailCard('restingHeartRate',view));
-    return [stats,chartDetail(view)];
+    const panels=[stats,chartDetail(view)];
+    if (!view.example) panels.push(contextNotes(selectedDay(series(view.signal,view.range),view)));
+    return panels;
   }
   function openExample() {
     if (exampleDialog?.open) return;
@@ -322,8 +372,8 @@
     } else {
       header.append(button('bs-example-link','查看示例报告',openExample));
       const source=el('div','bs-view-source');
-      source.append(glyph('watch',16),el('span','',window.isMockWorkspace?'来源：模拟手表':'来源：手表导入'));
-      page.append(source,...reportPanels(personal),contextNotes());
+      source.append(glyph('watch',16),el('span','',watchSources()));
+      page.append(source,...reportPanels(personal));
     }
     host.replaceChildren(page);
   };

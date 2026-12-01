@@ -99,3 +99,10 @@
 .bs-example-body .bs-detail-chart { margin-bottom:0; }
 @media(max-width:1050px) { .bs-disconnected { gap:9px; padding:12px; } .bs-disconnected .bs-empty-actions { gap:8px; } }
 @media(max-width:550px) { .bs-view-empty .bs-empty-actions { margin-left:0; } .bs-view-empty { gap:12px; } .bs-example-dialog { padding:14px; } .bs-empty-actions { gap:9px; } }
+.bs-context-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; }
+.bs-context-row { display:grid; grid-template-columns:3em minmax(0,1fr); align-items:baseline; gap:3px 9px; padding:8px 0; }
+.bs-context-row + .bs-context-row { border-top:1px solid #eceee8; }
+.bs-context-row strong { font-size:.81rem; font-weight:600; }
+.bs-context-value { color:#34443a; font-size:.87rem; overflow-wrap:anywhere; }
+.bs-context-missing,.bs-context-meta { color:#758078; font-size:.75rem; }
+.bs-context-meta { grid-column:2; }

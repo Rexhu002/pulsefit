@@ -12,8 +12,8 @@
 <main><section id="overview"><div class="titlebar"><div><h1>健康总览</h1><p id="introtext">从一条日常记录开始。</p></div><button class="primary" onclick="openLog()"><i data-i="plus"></i>记录健康数据</button></div>
 <div class="leadgrid"><article class="hero"><div class="heroart" aria-hidden="true"></div><div class="herocopy"><div class="hero-label"><i data-i="smile"></i>今日感受</div><h2 id="herotitle">今天感觉如何？</h2><p id="herotext">记下心情，也留意身体的感受。</p><div class="heroactions"><button class="herolink" onclick="openLog('feeling')">记下感受</button><button class="moodlink" onclick="startBreathing()">呼吸 1 分钟</button></div></div></article>
 <section class="journal" id="journal"><div class="journalhead"><h2 id="journaltitle">快速记录</h2><button id="allrecords" class="textaction" onclick="navigateTo('records')" hidden>全部记录</button></div><div id="quicklist"></div><div id="recentlist" hidden></div></section></div>
-<section id="tracked"><div class="sectionhead"><h2>关注指标</h2><div class="sectiontools"><span id="sourcestatus"></span><button type="button" class="tune" onclick="chooseMetrics()" aria-label="自定义关注指标"><i data-i="tune"></i>自定义</button></div></div><div id="metrics"></div></section>
-<div id="insights"></div><div id="panels"></div><div id="signals"></div>
+<div id="latest-strip"></div><section id="tracked"><div class="sectionhead"><h2>关注指标</h2><div class="sectiontools"><span id="sourcestatus"></span><button type="button" class="tune" onclick="chooseMetrics()" aria-label="自定义关注指标"><i data-i="tune"></i>自定义</button></div></div><div id="metrics"></div></section>
+<div class="daily-detail" id="daily-detail"><div id="insights"></div><div id="panels"></div></div><div id="signal-slot"><div id="signals"></div></div>
 <section id="explore"><div class="sectionhead"><h2>浏览健康类别</h2><button class="textaction" onclick="navigateTo('library')">全部指标</button></div><div id="categories"></div></section>
 </section><section id="secondary" hidden></section></main><footer><i data-i="lock"></i>健康记录保存在当前浏览器<span>PulseFit</span></footer></div>
 </body></html>

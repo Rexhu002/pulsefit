@@ -48,3 +48,4 @@
 button.hp-log-row:hover {background:#f7f9f4}
 #panels[hidden],#panels:empty {display:none}
 @media(max-width:760px) { .hp-card { padding:17px; } .hp-chart { grid-template-rows:100px 16px; } .hp-controls { flex-wrap:wrap; } .hp-chip { padding-inline:7px; } }
+.hp-more{border-radius:7px;border:1px solid #e2e3dd;background:white;color:#526157;font:inherit;font-size:13px;padding:3px 4px;max-width:100px}
