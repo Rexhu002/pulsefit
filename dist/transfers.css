@@ -1,0 +1,39 @@
+#transfers{margin:1.45rem 0 0;color:var(--device-ink);min-width:0}
+.tx-head,.tx-dialog-head,.tx-actions,.tx-dialog-actions{display:flex;align-items:center;gap:.65rem}
+.tx-head,.tx-dialog-head{justify-content:space-between}
+.tx-head{margin-bottom:.7rem}
+.tx-head h2,.tx-card h3,.tx-dialog h2{margin:0;letter-spacing:-.035em}
+.tx-head h2{font-size:1.2rem}
+.tx-head>span{font-size:.8rem;color:#77717a}
+.tx-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.tx-card{display:flex;flex-direction:column;align-items:flex-start;gap:.6rem;min-width:0;padding:1.25rem 1.4rem;border:1px solid #dfe5dc;border-radius:15px;background:white}
+.tx-card h3{font-size:1.03rem}
+.tx-card p,.tx-explanation{margin:0;color:#5e6c64;font-size:.89rem;line-height:1.65}
+.tx-actions{margin-top:auto;padding-top:.4rem;flex-wrap:wrap}
+.tx-btn,.tx-close{border:1px solid #d7d4db;background:#fff;color:#343139;border-radius:8px;padding:.5rem .84rem;cursor:pointer;font-size:.86rem;font-weight:600}
+.tx-btn:hover{background:#f6f3f8}
+.tx-primary{background:#274d3c;color:#fff;border-color:#274d3c}
+.tx-primary:hover{background:#173f2c}
+.tx-btn:disabled,.tx-close:disabled{cursor:default;opacity:.48}
+.tx-input{display:none}
+.tx-status{margin:.75rem 0 0;font-size:.87rem;color:#365647;overflow-wrap:anywhere}
+.tx-status.tx-error,.tx-explanation.tx-error{color:#9e3c3c}
+.tx-dialog{width:min(460px,calc(100vw - 28px));max-height:88vh;overflow:auto;padding:22px;color:#302e33;background:white;border:1px solid #dcd9df;border-radius:16px}
+.tx-dialog::backdrop{background:#24222c65}
+.tx-dialog h2{font-size:1.23rem}
+.tx-close{min-width:32px;min-height:32px;line-height:1;font-size:1.32rem;padding:.15rem;background:#f6f4f6;border:0}
+.tx-meta{margin:1rem 0}
+.tx-meta-row{display:grid;grid-template-columns:6rem minmax(0,1fr);gap:.5rem;margin:.45rem 0;font-size:.85rem;line-height:1.45}
+.tx-meta dt{color:#716a76}
+.tx-meta dd{margin:0;overflow-wrap:anywhere}
+.tx-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:1rem 0}
+.tx-stat{display:grid;gap:3px;padding:10px 12px;background:#f4f3f5;border-radius:9px}
+.tx-stat span{font-size:.78rem;color:#736d79}
+.tx-stat strong{font-size:1.1rem}
+.tx-explanation{font-size:.84rem}
+.tx-dialog-actions{justify-content:flex-end;margin-top:1.2rem}
+
+@media(max-width:700px){.tx-grid{grid-template-columns:1fr}
+.tx-card{padding:1.1rem}
+.tx-dialog{padding:18px}
+}

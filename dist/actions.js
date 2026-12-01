@@ -222,6 +222,185 @@
     if (!info.decimal && !Number.isInteger(amount)) return false;
     return mode === "total" || amount > 0;
   }
+  const workspaceName = isMockWorkspace ? "sandbox" : "personal";
+  const dayPattern = /^\d{4}-\d{2}-\d{2}$/;
+  const clockPattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+  const isoPattern = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
+  const objectValue = value => value && typeof value === "object" && !Array.isArray(value);
+  function requireImport(condition, message) {
+    if (!condition) throw new TypeError(message);
+  }
+  function validDateKey(key) {
+    if (typeof key !== "string" || !dayPattern.test(key)) return false;
+    const stamp = new Date(key + "T00:00:00Z");
+    return Number.isFinite(stamp.getTime()) && stamp.toISOString().slice(0, 10) === key;
+  }
+  function importStamp(value) {
+    requireImport(typeof value === "string" && isoPattern.test(value) && validDateKey(value.slice(0, 10)), "记录时间戳无效");
+    const stamp = new Date(value);
+    requireImport(Number.isFinite(stamp.getTime()), "记录时间戳无效");
+    return stamp.toISOString();
+  }
+  function importBase() {
+    if (!persistent) return structuredClone(days);
+    let raw;
+    try { raw = localStorage.getItem(storageKey) ?? (isMockWorkspace ? null : localStorage.getItem(legacyStorageKey)); }
+    catch { return structuredClone(days); }
+    if (raw === null) return structuredClone(days);
+    const saved = JSON.parse(raw);
+    const storedDays = isMockWorkspace ? saved.days : saved;
+    requireImport(objectValue(storedDays), "本机数据格式有误，无法合并");
+    // Reading an import preview must not trigger simulated clock updates or a storage write.
+    return hydrate(storedDays);
+  }
+  function takeLog(row, key, existing) {
+    requireImport(typeof row.type === "string" && typeof row.source === "string", "指标和来源必须是文本");
+    const info = metricInfo[row.type];
+    requireImport(Object.hasOwn(metricInfo, row.type) && (row.date === undefined || row.date === key), "指标或记录日期无效");
+    requireImport(Object.hasOwn(sourceNames, row.source), "记录来源无效");
+    requireImport(typeof row.time === "string" && clockPattern.test(row.time), "记录的本地时间无效");
+    const timestamp = importStamp(row.timestamp);
+    const instant = Date.parse(timestamp);
+    if (!existing) requireImport(Math.floor(instant / 60000) <= Math.floor(Date.now() / 60000) + (row.source === "watch" ? 5 : 0),
+      "记录时间晚于当前时间，请在记录时间到达后重试");
+    // Backups keep the original local date, including when restored in another timezone.
+    const wallMinute = Date.parse(key + "T" + row.time + ":00Z") / 60000;
+    requireImport(Math.abs(wallMinute - Math.floor(instant / 60000)) <= 14 * 60, "记录日期、时间与时间戳不一致");
+    const note = row.note ?? "";
+    requireImport(typeof note === "string" && note.length <= 80, "备注长度超过限制");
+    const log = { id: row.id, type: row.type, source: row.source, mode: row.mode, amount: row.amount, time: row.time, timestamp, note };
+    if (row.type === "feeling") {
+      const mood = row.mood || "", body = row.body || "";
+      requireImport(row.source !== "watch" && (!mood || moods.includes(mood)) && (!body || bodyStates.includes(body)) && (mood || body) &&
+        (row.mode === "observation" || row.mode === "increment") && row.amount == null, "身心感受记录无效");
+      Object.assign(log, { amount: null, mood, body });
+    } else {
+      const observation = info.observation || info.watchOnly;
+      const validMode = observation ? row.mode === "observation" : row.mode === "total" ||
+        (row.mode === "increment" && row.source !== "watch" && row.type !== "sleep");
+      requireImport(validMode && (!info.watchOnly || row.source === "watch") && validAmount(info, row.amount, row.mode), "记录数值或统计方式无效");
+    }
+    if (row.source === "watch") {
+      requireImport([row.sourceId, row.deviceId, row.externalId].every(validId), "设备记录缺少有效来源标识");
+      Object.assign(log, { sourceId: row.sourceId, deviceId: row.deviceId, externalId: row.externalId, date: key });
+      if (row.importedAt) log.importedAt = importStamp(row.importedAt);
+    }
+    if (row.workoutId != null) {
+      requireImport(validId(row.workoutId) && row.type === "minutes" && row.mode === "increment", "关联训练标识无效");
+      log.workoutId = row.workoutId;
+    }
+    return log;
+  }
+  function takeEntity(row, key, kind, existing = false) {
+    requireImport(objectValue(row) && validId(row.id), "缺少有效记录标识");
+    requireImport((row.mock == null || typeof row.mock === "boolean") && (!row.mock || isMockWorkspace), "模拟数据不能进入个人空间");
+    let result;
+    if (kind === "records") result = takeLog(row, key, existing);
+    else {
+      const source = row.source ?? "legacy";
+      requireImport(["manual", "legacy"].includes(source) && typeof row.type === "string" && Object.hasOwn(workoutInfo, row.type) && typeof row.title === "string" &&
+        row.title.trim() && row.title.length <= 36 && typeof row.time === "string" && clockPattern.test(row.time) &&
+        Number.isInteger(row.duration) && row.duration >= 1 && row.duration <= 1440 && typeof row.done === "boolean", "训练计划格式无效");
+      result = { id: row.id, title: row.title, type: row.type, source, time: row.time, duration: row.duration, done: row.done };
+    }
+    if (row.mock) result.mock = true;
+    if (row.mock && row.mockEdited) result.mockEdited = true;
+    return result;
+  }
+  window.readHealthSnapshot = () => {
+    const snapshot = {version: 1, workspace: workspaceName, days: {}};
+    for (const [key, day] of Object.entries(importBase())) {
+      if (!day.logs.length && !day.schedule.length) continue;
+      requireImport(validDateKey(key), "本机记录日期无效");
+      snapshot.days[key] = {
+        logs: day.logs.map(row => takeEntity(row, key, "records", true)),
+        schedule: day.schedule.map(row => takeEntity(row, key, "plans"))
+      };
+    }
+    return snapshot;
+  };
+  function snapshotEntities(snapshot) {
+    requireImport(objectValue(snapshot) && snapshot.version === 1 && objectValue(snapshot.days), "不支持的备份文件格式");
+    requireImport(snapshot.workspace === workspaceName, "备份所属空间与当前空间不一致");
+    const entries = [];
+    const keys = Object.keys(snapshot.days);
+    requireImport(keys.length <= 36525, "备份日期数量超过限制");
+    for (const key of keys) {
+      const day = snapshot.days[key];
+      requireImport(validDateKey(key) && objectValue(day) && (day.date === undefined || day.date === key) &&
+        Array.isArray(day.logs) && Array.isArray(day.schedule), "备份日期或内容无效");
+      requireImport(entries.length + day.logs.length + day.schedule.length <= 100000, "单次导入最多支持十万条记录与计划");
+      for (const row of day.logs) entries.push({key, kind: "records", row: takeEntity(row, key, "records")});
+      for (const row of day.schedule) entries.push({key, kind: "plans", row: takeEntity(row, key, "plans")});
+    }
+    return entries;
+  }
+  function entityContent(entity) {
+    const {id, importedAt, ...data} = entity.row;
+    return JSON.stringify([entity.key, entity.kind, data]);
+  }
+  function mergeEntities(entries, commit) {
+    const draft = importBase();
+    const ids = new Map(), deviceKeys = new Map(), completions = new Map(), removed = new Set();
+    const deviceKey = row => watchId(row.sourceId, row.deviceId, row.externalId);
+    const index = entity => {
+      const row = entity.row;
+      ids.set(row.id, entity);
+      if (row.source === "watch") deviceKeys.set(deviceKey(row), entity);
+      if (row.workoutId) completions.set(row.workoutId, entity);
+    };
+    for (const [key, day] of Object.entries(draft)) {
+      for (const row of day.logs) index({ key, kind: "records", row });
+      for (const row of day.schedule) index({ key, kind: "plans", row });
+      for (const undo of day.removedLogs || []) if (Date.now() - undo.removedAt < undoLifetime) removed.add(undo.record.id);
+    }
+    const counters = () => ({ inserted: 0, skipped: 0, conflicts: 0 });
+    const result = { ...counters(), committed: false, records: counters(), plans: counters() };
+    const affected = new Set();
+    function count(kind, decision) { result[kind][decision]++; result[decision]++; }
+    for (const incoming of entries) {
+      const { key, kind, row } = incoming;
+      const byId = ids.get(row.id);
+      const byDevice = row.source === "watch" && deviceKeys.get(deviceKey(row));
+      const existing = byId || byDevice;
+      if (removed.has(row.id) || (byId && byDevice && byId !== byDevice)) {
+        count(kind, "conflicts");
+      } else if (existing) {
+        let matches = false;
+        if (existing.key === key && existing.kind === kind) {
+          const normalized = takeEntity(existing.row, key, kind, true);
+          matches = entityContent({key, kind, row: normalized}) === entityContent(incoming);
+        }
+        count(kind, matches ? "skipped" : "conflicts");
+        if (matches && !byId) ids.set(row.id, existing);
+      } else if (row.workoutId && completions.has(row.workoutId)) {
+        count(kind, "conflicts");
+      } else {
+        const day = draft[key] ||= emptyDay(key);
+        day[kind === "records" ? "logs" : "schedule"].push(row);
+        affected.add(day);
+        index(incoming);
+        count(kind, "inserted");
+      }
+    }
+    if (commit && !result.conflicts) {
+      if (affected.size) {
+        for (const day of affected) { recalc(day); day.schedule.sort((a,b) => a.time.localeCompare(b.time)); }
+        localStorage.setItem(storageKey, serialize(draft));
+        days = draft;
+        persistent = true;
+        redraw();
+      }
+      result.committed = true;
+    }
+    return result;
+  }
+  window.mergeHealthSnapshot = async (snapshot, {commit = false} = {}) => {
+    requireImport(typeof commit === "boolean", "无效的导入操作");
+    const entries = snapshotEntities(snapshot);
+    const merge = () => mergeEntities(entries, commit);
+    return commit && globalThis.navigator?.locks ? navigator.locks.request(storageKey, merge) : merge();
+  };
   function prepareBatch(batch) {
     if (!batch || !validId(batch.deviceId) || !validId(batch.sourceId)) throw new TypeError("需要有效的设备和来源标识");
     if (!Array.isArray(batch.records) || batch.records.length > 1000 || !batch.records.length) throw new RangeError("每批应包含 1 至 1000 条记录");
@@ -308,7 +487,7 @@
         if (row.source !== "watch" || !Object.hasOwn(result, row.type)) continue;
         const last = result[row.type];
         if (!last || row.timestamp >= last.timestamp) {
-          result[row.type] = { amount: row.amount, timestamp: row.timestamp, deviceId: row.deviceId, sourceId: row.sourceId, mock: Boolean(row.mock) };
+          result[row.type] = { amount: row.amount, timestamp: row.timestamp, date: day.date, time: row.time, deviceId: row.deviceId, sourceId: row.sourceId, mock: Boolean(row.mock) };
         }
       }
     }
@@ -575,6 +754,8 @@
         dateKey(previousStamp) === chosenDay && previousStamp.getHours() === localStamp.getHours() && previousStamp.getMinutes() === localStamp.getMinutes();
       const observed = sameTime ? previousStamp : localStamp;
       const now = new Date();
+      if (Math.floor(observed.getTime() / 60000) > Math.floor(now.getTime() / 60000))
+        return report("记录时间不能晚于当前时间。");
       if (!original && Math.floor(observed.getTime() / 60000) === Math.floor(now.getTime() / 60000)) observed.setSeconds(now.getSeconds(), now.getMilliseconds());
       const moving = original && chosenDay !== key;
       const ok = mutate(from => {
