@@ -1,4 +1,4 @@
-{"type":"source","commit":"c6543a0e56beaf25486a2b634f93c7b47551f4f5","verifiedFiles":18,"origin":"http://127.0.0.1:3039"}
+{"type":"source","commit":"cf636ce415937d9aed69c47ee02be82ed6f49a37","verifiedFiles":22,"origin":"http://127.0.0.1:3039"}
 {"browser":"156.0.8078.79","viewport":"390x844","timezone":"Asia/Shanghai","isolation":"fresh anonymous context per case, localhost requests only, no persistent profile"}
 {"case":"E01 首次使用","status":"PASS","expected":{"personal":true,"logs":0,"plans":0,"sleep":null,"healthStorageKeys":[],"heading":"健康总览"},"actual":{"personal":true,"logs":0,"plans":0,"sleep":null,"healthStorageKeys":[],"heading":"健康总览"},"outsideRequests":0,"pageErrors":[]}
 {"case":"E02 睡眠输入边界","status":"PASS","expected":{"initial":["",""],"emptyRejected":true,"emptyCount":0,"overflowRejected":true,"overflowCount":0,"minuteOnly":22,"explicitZero":0},"actual":{"initial":["",""],"emptyRejected":true,"emptyCount":0,"overflowRejected":true,"overflowCount":0,"minuteOnly":22,"explicitZero":0},"outsideRequests":0,"pageErrors":[]}

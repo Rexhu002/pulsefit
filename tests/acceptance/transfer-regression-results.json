@@ -1,0 +1,1211 @@
+{
+  "scope": "Fresh Chromium acceptance rerun from the final product checkout. Verified 22 served dist files byte-for-byte against the source commit. Generated health data and isolated browser contexts; no production user data or actual device pairing.",
+  "commit": "cf636ce415937d9aed69c47ee02be82ed6f49a37",
+  "browser": "156.0.8078.79",
+  "verifiedServedFiles": 22,
+  "origin": "http://127.0.0.1:3039",
+  "completedAtUtc": "2026-12-01T20:04:14.677820+00:00",
+  "suitesPassed": 10,
+  "suitesFailed": 0,
+  "scripts": {
+    "transfer-flows": {
+      "command": "node transfer-flows.cjs",
+      "exitCode": 0,
+      "results": [
+        {
+          "name": "XML preview count [new, existing, conflicts]",
+          "status": "PASS",
+          "expected": [
+            4,
+            0,
+            0
+          ],
+          "actual": [
+            4,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "Preview leaves personal storage intact",
+          "status": "PASS",
+          "expected": null,
+          "actual": null
+        },
+        {
+          "name": "Cancel leaves personal storage intact",
+          "status": "PASS",
+          "expected": null,
+          "actual": null
+        },
+        {
+          "name": "Sleep union, awake/in-bed exclusion, wake day, HRV conversion, local timestamps & source",
+          "status": "PASS",
+          "expected": {
+            "sleep": 215,
+            "previousNight": null,
+            "restingHeartRate": 61,
+            "hrv": 45,
+            "steps": null,
+            "hrvStamps": [
+              "2026-11-24T22:20:15.000Z",
+              "2026-11-23T16:10:38.000Z"
+            ],
+            "restingStamp": "2026-11-23T23:00:14.000Z",
+            "restingSource": "watch",
+            "devices": 1,
+            "deviceCount": 4
+          },
+          "actual": {
+            "sleep": 215,
+            "previousNight": null,
+            "restingHeartRate": 61,
+            "hrv": 45,
+            "steps": null,
+            "hrvStamps": [
+              "2026-11-24T22:20:15.000Z",
+              "2026-11-23T16:10:38.000Z"
+            ],
+            "restingStamp": "2026-11-23T23:00:14.000Z",
+            "restingSource": "watch",
+            "devices": 1,
+            "deviceCount": 4
+          }
+        },
+        {
+          "name": "Imported sourceName is preserved on all 4 rows",
+          "status": "PASS",
+          "expected": true,
+          "actual": true
+        },
+        {
+          "name": "Device measurement readouts in DOM",
+          "status": "PASS",
+          "expected": [
+            "61",
+            "62.5"
+          ],
+          "actual": [
+            "61",
+            "62.5"
+          ]
+        },
+        {
+          "name": "Second identical XML",
+          "status": "PASS",
+          "expected": [
+            0,
+            4,
+            0
+          ],
+          "actual": [
+            0,
+            4,
+            0
+          ]
+        },
+        {
+          "name": "Equivalent ZIP duplicate",
+          "status": "PASS",
+          "expected": [
+            0,
+            4,
+            0
+          ],
+          "actual": [
+            0,
+            4,
+            0
+          ]
+        },
+        {
+          "name": "Duplicate files do not write",
+          "status": "PASS",
+          "expected": true,
+          "actual": true
+        },
+        {
+          "name": "Changed sleep total for the same wake day",
+          "status": "PASS",
+          "expected": [
+            0,
+            3,
+            1
+          ],
+          "actual": [
+            0,
+            3,
+            1
+          ]
+        },
+        {
+          "name": "Conflicting Apple sleep does not replace the saved night",
+          "status": "PASS",
+          "expected": true,
+          "actual": true
+        },
+        {
+          "name": "ZIP in independent blank session",
+          "status": "PASS",
+          "expected": [
+            4,
+            0,
+            0
+          ],
+          "actual": [
+            4,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "Browser timezone change retains wake date and local wall time",
+          "status": "PASS",
+          "expected": [
+            "2026-11-25 06:20",
+            "2026-11-24 00:10"
+          ],
+          "actual": [
+            "2026-11-25 06:20",
+            "2026-11-24 00:10"
+          ]
+        },
+        {
+          "name": "ZIP and XML produce identical record contents and IDs",
+          "status": "PASS",
+          "expected": true,
+          "actual": true
+        },
+        {
+          "name": "Downloaded backup includes logs and plan",
+          "status": "PASS",
+          "expected": {
+            "workspace": "personal",
+            "version": 1,
+            "records": 5,
+            "plans": 1
+          },
+          "actual": {
+            "workspace": "personal",
+            "version": 1,
+            "records": 5,
+            "plans": 1
+          }
+        },
+        {
+          "name": "Backup restore preview",
+          "status": "PASS",
+          "expected": [
+            6,
+            0,
+            0
+          ],
+          "actual": [
+            6,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "Restore preview dry run",
+          "status": "PASS",
+          "expected": null,
+          "actual": null
+        },
+        {
+          "name": "Restore cancel dry run",
+          "status": "PASS",
+          "expected": null,
+          "actual": null
+        },
+        {
+          "name": "Fresh browser restores exact watch/manual records and plan IDs",
+          "status": "PASS",
+          "expected": true,
+          "actual": true
+        },
+        {
+          "name": "Second restore is idempotent",
+          "status": "PASS",
+          "expected": [
+            0,
+            6,
+            0
+          ],
+          "actual": [
+            0,
+            6,
+            0
+          ]
+        },
+        {
+          "name": "Mixed conflict batch [would insert, skipped, conflicts]",
+          "status": "PASS",
+          "expected": [
+            1,
+            5,
+            1
+          ],
+          "actual": [
+            1,
+            5,
+            1
+          ]
+        },
+        {
+          "name": "Conflicting batch atomic; no partial insert",
+          "status": "PASS",
+          "expected": true,
+          "actual": true
+        },
+        {
+          "name": "Personal backup rejected in mock workspace",
+          "status": "PASS",
+          "expected": true,
+          "actual": true
+        },
+        {
+          "name": "Mock backup rejected in personal workspace",
+          "status": "PASS",
+          "expected": true,
+          "actual": true
+        },
+        {
+          "name": "No fixture data in sandbox personal storage",
+          "status": "PASS",
+          "expected": null,
+          "actual": null
+        },
+        {
+          "name": "Fresh race preview",
+          "status": "PASS",
+          "expected": [
+            6,
+            0,
+            0
+          ],
+          "actual": [
+            6,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "Commit rechecks against concurrent restore; no partial write",
+          "status": "PASS",
+          "expected": {
+            "records": 1,
+            "amount": 777,
+            "plans": 0
+          },
+          "actual": {
+            "records": 1,
+            "amount": 777,
+            "plans": 0
+          }
+        },
+        {
+          "name": "Unhandled JS errors",
+          "status": "PASS",
+          "expected": [],
+          "actual": []
+        }
+      ]
+    },
+    "snapshot-api": {
+      "command": "node snapshot-api.cjs",
+      "exitCode": 0,
+      "results": [
+        "PASS U07 current minute allowed, future minute blocked, tomorrow still usable for planning",
+        "PASS preview is inert; commit adds two measurements and one plan; subsequent import skips all",
+        "PASS identity conflicts/cross-workspace import roll back entire batch; watched external IDs deduplicate independent of import time",
+        "PASS type/value/clock/source validation, whitelist export, independent snapshot object, no overwrite on quota error",
+        "PASS imported HTML-like note, title and ID stay literal in records, edit dialog and plan view",
+        "PASS export preserves old future entry; restore refuses until its minute arrives, then restores exactly",
+        "PASS sandbox snapshot round-trip validates every seeded metric and plan; personal storage stays isolated",
+        "PASS no uncaught browser errors"
+      ]
+    },
+    "time-boundaries": {
+      "command": "node time-boundaries.cjs",
+      "exitCode": 0,
+      "results": [
+        {
+          "name": "U07 at noon: future 22:00 drink rejected",
+          "status": "PASS",
+          "expected": {
+            "water": null,
+            "rows": 0
+          },
+          "actual": {
+            "water": null,
+            "rows": 0
+          }
+        },
+        {
+          "name": "Current minute at 12:00:30 accepted",
+          "status": "PASS",
+          "expected": {
+            "water": 250,
+            "rows": 1
+          },
+          "actual": {
+            "water": 250,
+            "rows": 1
+          }
+        },
+        {
+          "name": "Previous minute accepted",
+          "status": "PASS",
+          "expected": {
+            "water": 265,
+            "rows": 2
+          },
+          "actual": {
+            "water": 265,
+            "rows": 2
+          }
+        },
+        {
+          "name": "Previous-day evening accepted with no effect on today",
+          "status": "PASS",
+          "expected": {
+            "today": 265,
+            "yesterday": 20
+          },
+          "actual": {
+            "today": 265,
+            "yesterday": 20
+          }
+        },
+        {
+          "name": "Tomorrow workout creation does not log activity",
+          "status": "PASS",
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "name": "Tomorrow completion unavailable",
+          "status": "PASS",
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "name": "Later-today planned start never creates future observation",
+          "status": "PASS",
+          "expected": true,
+          "actual": true
+        },
+        {
+          "sameDayCompletion": [
+            {
+              "time": "12:00",
+              "amount": 25
+            }
+          ]
+        }
+      ]
+    },
+    "entries": {
+      "command": "node entries.cjs",
+      "exitCode": 0,
+      "results": [
+        {
+          "type": "source",
+          "commit": "cf636ce415937d9aed69c47ee02be82ed6f49a37",
+          "verifiedFiles": 22,
+          "origin": "http://127.0.0.1:3039"
+        },
+        {
+          "browser": "156.0.8078.79",
+          "viewport": "390x844",
+          "timezone": "Asia/Shanghai",
+          "isolation": "fresh anonymous context per case, localhost requests only, no persistent profile"
+        },
+        {
+          "case": "E01 首次使用",
+          "status": "PASS",
+          "expected": {
+            "personal": true,
+            "logs": 0,
+            "plans": 0,
+            "sleep": null,
+            "healthStorageKeys": [],
+            "heading": "健康总览"
+          },
+          "actual": {
+            "personal": true,
+            "logs": 0,
+            "plans": 0,
+            "sleep": null,
+            "healthStorageKeys": [],
+            "heading": "健康总览"
+          },
+          "outsideRequests": 0,
+          "pageErrors": []
+        },
+        {
+          "case": "E02 睡眠输入边界",
+          "status": "PASS",
+          "expected": {
+            "initial": [
+              "",
+              ""
+            ],
+            "emptyRejected": true,
+            "emptyCount": 0,
+            "overflowRejected": true,
+            "overflowCount": 0,
+            "minuteOnly": 22,
+            "explicitZero": 0
+          },
+          "actual": {
+            "initial": [
+              "",
+              ""
+            ],
+            "emptyRejected": true,
+            "emptyCount": 0,
+            "overflowRejected": true,
+            "overflowCount": 0,
+            "minuteOnly": 22,
+            "explicitZero": 0
+          },
+          "outsideRequests": 0,
+          "pageErrors": []
+        },
+        {
+          "case": "E03 饮水跨午夜更正",
+          "status": "PASS",
+          "expected": {
+            "before": [
+              650,
+              150
+            ],
+            "after": [
+              400,
+              400
+            ],
+            "instances": 1,
+            "date": "2026-11-23",
+            "time": "00:05",
+            "timestamp": "2026-11-22T16:05:00.000Z",
+            "source": "manual"
+          },
+          "actual": {
+            "before": [
+              650,
+              150
+            ],
+            "after": [
+              400,
+              400
+            ],
+            "instances": 1,
+            "date": "2026-11-23",
+            "time": "00:05",
+            "timestamp": "2026-11-22T16:05:00.000Z",
+            "source": "manual"
+          },
+          "outsideRequests": 0,
+          "pageErrors": []
+        },
+        {
+          "case": "E04 睡眠日期冲突",
+          "status": "PASS",
+          "expected": {
+            "conflict": true,
+            "values": [
+              420,
+              480
+            ],
+            "sourceId": "qa-sleep-a",
+            "destId": "qa-sleep-b",
+            "storeUnchanged": true
+          },
+          "actual": {
+            "conflict": true,
+            "values": [
+              420,
+              480
+            ],
+            "sourceId": "qa-sleep-a",
+            "destId": "qa-sleep-b",
+            "storeUnchanged": true
+          },
+          "outsideRequests": 0,
+          "pageErrors": []
+        },
+        {
+          "case": "E05 删除与撤销",
+          "status": "PASS",
+          "expected": {
+            "afterDelete": [
+              null,
+              false
+            ],
+            "afterUndo": [
+              30,
+              true
+            ],
+            "waterAfterUndo": 830,
+            "restoredId": "qa-walk",
+            "restoredCount": 1,
+            "undoVisible": false
+          },
+          "actual": {
+            "afterDelete": [
+              null,
+              false
+            ],
+            "afterUndo": [
+              30,
+              true
+            ],
+            "waterAfterUndo": 830,
+            "restoredId": "qa-walk",
+            "restoredCount": 1,
+            "undoVisible": false
+          },
+          "outsideRequests": 0,
+          "pageErrors": []
+        },
+        {
+          "case": "E06 双标签页过期编辑",
+          "status": "PASS",
+          "expected": {
+            "staleRejected": true,
+            "amount": 300,
+            "dayTotal": 700,
+            "matchingIds": 1
+          },
+          "actual": {
+            "staleRejected": true,
+            "amount": 300,
+            "dayTotal": 700,
+            "matchingIds": 1
+          },
+          "outsideRequests": 0,
+          "pageErrors": []
+        },
+        {
+          "passed": 6,
+          "failed": 0
+        }
+      ]
+    },
+    "future-entry": {
+      "command": "node future-entry.cjs",
+      "exitCode": 0,
+      "results": [
+        "At 12:00 after saving 22:00, actual: { time: undefined, water: null }"
+      ]
+    },
+    "records-plans": {
+      "command": "node records-plans.cjs",
+      "exitCode": 0,
+      "results": [
+        {
+          "name": "R1 默认近7天含边界日",
+          "status": "PASS",
+          "expected": {
+            "window": "7",
+            "count": 14,
+            "visible": 14
+          },
+          "actual": {
+            "window": "7",
+            "count": 14,
+            "visible": 14
+          }
+        },
+        {
+          "name": "R2 近30天及分页总数",
+          "status": "PASS",
+          "expected": {
+            "count": 60,
+            "rows": 20,
+            "page": "1 / 3 页"
+          },
+          "actual": {
+            "count": 60,
+            "rows": 20,
+            "page": "1 / 3 页"
+          }
+        },
+        {
+          "name": "R3 翻页不重不漏且焦点到首行",
+          "status": "PASS",
+          "expected": {
+            "page": "2 / 3 页",
+            "rows": 20,
+            "overlap": 0,
+            "focusOnFirst": true
+          },
+          "actual": {
+            "page": "2 / 3 页",
+            "rows": 20,
+            "overlap": 0,
+            "focusOnFirst": true
+          }
+        },
+        {
+          "name": "R4 返回上一页顺序一致",
+          "status": "PASS",
+          "expected": true,
+          "actual": true
+        },
+        {
+          "name": "R5 全部日期包含第31天",
+          "status": "PASS",
+          "expected": 62,
+          "actual": 62
+        },
+        {
+          "name": "R6 自定义日期含首尾",
+          "status": "PASS",
+          "expected": 6,
+          "actual": 6
+        },
+        {
+          "name": "R7 日期与类型筛选组合",
+          "status": "PASS",
+          "expected": {
+            "count": 3,
+            "first": "2026-11-29",
+            "last": "2026-11-27"
+          },
+          "actual": {
+            "count": 3,
+            "first": "2026-11-29",
+            "last": "2026-11-27"
+          }
+        },
+        {
+          "name": "R8 连续键盘筛选保留焦点",
+          "status": "PASS",
+          "expected": {
+            "twoChanges": true,
+            "focusAfterFirst": true,
+            "focusAfterSecond": true
+          },
+          "actual": {
+            "twoChanges": true,
+            "focusAfterFirst": true,
+            "focusAfterSecond": true
+          }
+        },
+        {
+          "name": "records 浏览器运行错误",
+          "status": "PASS",
+          "expected": [],
+          "actual": []
+        },
+        {
+          "name": "P1 新增待完成计划",
+          "status": "PASS",
+          "expected": {
+            "date": "2026-12-01",
+            "scheduled": 1,
+            "total": null,
+            "logs": 0
+          },
+          "actual": {
+            "date": "2026-12-01",
+            "scheduled": 1,
+            "total": null,
+            "logs": 0
+          }
+        },
+        {
+          "name": "P2 跨日调整不增加时长",
+          "status": "PASS",
+          "expected": {
+            "date": "2026-12-02",
+            "updated": true,
+            "futureFinish": false,
+            "total": null,
+            "logs": 0
+          },
+          "actual": {
+            "date": "2026-12-02",
+            "updated": true,
+            "futureFinish": false,
+            "total": null,
+            "logs": 0
+          }
+        },
+        {
+          "name": "P3 原日期不再保留重复计划",
+          "status": "PASS",
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "name": "P4 完成计划只记一次35分钟",
+          "status": "PASS",
+          "expected": {
+            "total": 35,
+            "logs": 1,
+            "completed": true
+          },
+          "actual": {
+            "total": 35,
+            "logs": 1,
+            "completed": true
+          }
+        },
+        {
+          "name": "P5 撤销完成回到待完成",
+          "status": "PASS",
+          "expected": {
+            "total": null,
+            "logs": 0,
+            "pending": true
+          },
+          "actual": {
+            "total": null,
+            "logs": 0,
+            "pending": true
+          }
+        },
+        {
+          "name": "P6 保留训练不移除计划",
+          "status": "PASS",
+          "expected": 1,
+          "actual": 1
+        },
+        {
+          "name": "P7 确认取消并刷新",
+          "status": "PASS",
+          "expected": {
+            "scheduled": 0,
+            "total": null,
+            "logs": 0
+          },
+          "actual": {
+            "scheduled": 0,
+            "total": null,
+            "logs": 0
+          }
+        },
+        {
+          "name": "plans 浏览器运行错误",
+          "status": "PASS",
+          "expected": [],
+          "actual": []
+        },
+        {
+          "name": "M1 390像素导航默认收起",
+          "status": "PASS",
+          "expected": {
+            "toggle": true,
+            "expanded": "false",
+            "itemVisible": false
+          },
+          "actual": {
+            "toggle": true,
+            "expanded": "false",
+            "itemVisible": false
+          }
+        },
+        {
+          "name": "M2 展开菜单可访问资料库",
+          "status": "PASS",
+          "expected": {
+            "expanded": "true",
+            "visible": true
+          },
+          "actual": {
+            "expanded": "true",
+            "visible": true
+          }
+        },
+        {
+          "name": "M3 选择目的地并自动收起",
+          "status": "PASS",
+          "expected": {
+            "route": "#library",
+            "heading": "健康资料库",
+            "expanded": "false"
+          },
+          "actual": {
+            "route": "#library",
+            "heading": "健康资料库",
+            "expanded": "false"
+          }
+        },
+        {
+          "name": "M4 Esc关闭及焦点返回",
+          "status": "PASS",
+          "expected": {
+            "expanded": "false",
+            "focusOnToggle": true
+          },
+          "actual": {
+            "expanded": "false",
+            "focusOnToggle": true
+          }
+        },
+        {
+          "name": "M5 小屏路由 records",
+          "status": "PASS",
+          "expected": {
+            "route": "#records",
+            "noOverflow": true
+          },
+          "actual": {
+            "route": "#records",
+            "noOverflow": true
+          }
+        },
+        {
+          "name": "M5 小屏路由 plan",
+          "status": "PASS",
+          "expected": {
+            "route": "#plan",
+            "noOverflow": true
+          },
+          "actual": {
+            "route": "#plan",
+            "noOverflow": true
+          }
+        },
+        {
+          "name": "M5 小屏路由 devices",
+          "status": "PASS",
+          "expected": {
+            "route": "#devices",
+            "noOverflow": true
+          },
+          "actual": {
+            "route": "#devices",
+            "noOverflow": true
+          }
+        },
+        {
+          "name": "M5 小屏路由 home",
+          "status": "PASS",
+          "expected": {
+            "route": "#home",
+            "noOverflow": true
+          },
+          "actual": {
+            "route": "#home",
+            "noOverflow": true
+          }
+        },
+        {
+          "name": "mobile 浏览器运行错误",
+          "status": "PASS",
+          "expected": [],
+          "actual": []
+        }
+      ]
+    },
+    "body-signals": {
+      "command": "node body-signals.cjs",
+      "exitCode": 0,
+      "results": [
+        {
+          "browser": "156.0.8078.79",
+          "origin": "http://127.0.0.1:3039",
+          "clock": "2026-12-01T12:00:00Z",
+          "timezone": "UTC",
+          "viewport": "1440x900"
+        },
+        {
+          "name": "Empty personal home has no fabricated heart readings",
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "name": "Empty state names device requirement",
+          "expected": "未接入手表",
+          "actual": "未接入手表"
+        },
+        {
+          "name": "Explicit sample has seven measurements",
+          "expected": 7,
+          "actual": 7
+        },
+        {
+          "name": "Sample report writes no HRV records",
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "name": "Watch import 手表甲",
+          "expected": {
+            "inserted": 4,
+            "updated": 0,
+            "skipped": 0
+          },
+          "actual": {
+            "inserted": 4,
+            "updated": 0,
+            "skipped": 0
+          }
+        },
+        {
+          "name": "Watch import 手表乙",
+          "expected": {
+            "inserted": 2,
+            "updated": 0,
+            "skipped": 0
+          },
+          "actual": {
+            "inserted": 2,
+            "updated": 0,
+            "skipped": 0
+          }
+        },
+        {
+          "name": "Tied latest HRV agrees across home, library, device, heart and APIs",
+          "expected": [
+            "66",
+            "66 ms",
+            "66",
+            "66",
+            66,
+            66
+          ],
+          "actual": [
+            "66",
+            "66 ms",
+            "66",
+            "66",
+            66,
+            66
+          ]
+        },
+        {
+          "name": "Baseline excludes selected day and gaps; delta is 66 − median(51,67)",
+          "expected": [
+            "3 / 7 天",
+            "59 ms",
+            "+7 ms"
+          ],
+          "actual": [
+            "3 / 7 天",
+            "59 ms",
+            "+7 ms"
+          ]
+        },
+        {
+          "name": "Seven-day range has three days of readings",
+          "expected": 3,
+          "actual": 3
+        },
+        {
+          "name": "Gaps are not bridged by measurement polylines",
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "name": "Missing sleep and feelings on latest day",
+          "expected": [
+            "当日未记录",
+            "当日未记录"
+          ],
+          "actual": [
+            "当日未记录",
+            "当日未记录"
+          ]
+        },
+        {
+          "name": "Historical point time and tied HRV amount",
+          "expected": [
+            "所选测量 2026-11-29 07:30",
+            "67 ms"
+          ],
+          "actual": [
+            "所选测量 2026-11-29 07:30",
+            "67 ms"
+          ]
+        },
+        {
+          "name": "Historical measurement device and dataset",
+          "expected": "手表乙 · 协议乙",
+          "actual": "手表乙 · 协议乙"
+        },
+        {
+          "name": "Context uses the historical measurement date",
+          "expected": "2026-11-29",
+          "actual": "2026-11-29"
+        },
+        {
+          "name": "Same-day sleep uses manual override and matching timestamp, not later watch sleep",
+          "expected": [
+            "6小时21分",
+            "手动记录 · 记录时间 08:11"
+          ],
+          "actual": [
+            "6小时21分",
+            "手动记录 · 记录时间 08:11"
+          ]
+        },
+        {
+          "name": "Same-day mood and body carry their own timestamp",
+          "expected": [
+            "平静 · 轻松",
+            "手动记录 · 18:35"
+          ],
+          "actual": [
+            "平静 · 轻松",
+            "手动记录 · 18:35"
+          ]
+        },
+        {
+          "name": "Middle-day comparison uses only preceding 51 ms",
+          "expected": [
+            "3 / 7 天",
+            "51 ms",
+            "+16 ms"
+          ],
+          "actual": [
+            "3 / 7 天",
+            "51 ms",
+            "+16 ms"
+          ]
+        },
+        {
+          "name": "Mixed-device comparison labels provenance",
+          "expected": true,
+          "actual": true
+        },
+        {
+          "name": "First observed day has no fabricated reference or delta",
+          "expected": [
+            "3 / 7 天",
+            "暂无",
+            "—"
+          ],
+          "actual": [
+            "3 / 7 天",
+            "暂无",
+            "—"
+          ]
+        },
+        {
+          "name": "First-day chart omits baseline line",
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "name": "Earlier date has its own missing context",
+          "expected": 2,
+          "actual": 2
+        },
+        {
+          "name": "Longer range preserves real counts, excludes missing dates",
+          "expected": [
+            "3 / 30 天",
+            "59 ms",
+            "+7 ms"
+          ],
+          "actual": [
+            "3 / 30 天",
+            "59 ms",
+            "+7 ms"
+          ]
+        },
+        {
+          "name": "Browser runtime errors",
+          "expected": [],
+          "actual": []
+        },
+        "23 checks passed."
+      ]
+    },
+    "weekly": {
+      "command": "node weekly.cjs",
+      "exitCode": 0,
+      "results": [
+        {
+          "name": "空工作台",
+          "expected": "首页无周提要，周回顾为空且可记一笔",
+          "actual": "首页 0 条提要，回顾显示暂无记录，记一笔打开录入窗口",
+          "status": "PASS"
+        },
+        {
+          "name": "只有一天记录",
+          "expected": "周表显示 4,200 步和 1/7 天，首页不推断趋势",
+          "actual": "首页 0 条提要，周表记录 4,200 步和 1/7 天",
+          "status": "PASS"
+        },
+        {
+          "name": "未结束的今天",
+          "expected": "两期均值 8,000，覆盖 7/7 和 6/7，不出现下降",
+          "actual": {
+            "headline": "两期日均步数均为 8,000 步",
+            "averages": [
+              "8,000 步",
+              "8,000 步"
+            ],
+            "coverage": [
+              "7/7 天有记录",
+              "6/7 天有记录"
+            ],
+            "dates": [
+              "11/24 – 11/30",
+              "11/17 – 11/23"
+            ]
+          },
+          "status": "PASS"
+        },
+        {
+          "name": "两期各缺若干天",
+          "expected": "仅取有记录日，6,500 对 5,000，日均增加 1,500 步",
+          "actual": {
+            "headline": "步数日均增加 1,500 步",
+            "averages": [
+              "6,500 步",
+              "5,000 步"
+            ],
+            "coverage": [
+              "4/7 天有记录",
+              "5/7 天有记录"
+            ],
+            "dates": [
+              "11/24 – 11/30",
+              "11/17 – 11/23"
+            ]
+          },
+          "status": "PASS"
+        },
+        {
+          "name": "提要追溯到日期与指标",
+          "expected": "11月30日两条步数记录，区分历史和手动，排除同日饮水记录",
+          "actual": [
+            "步数 18:30 · 手动记录 5,000 步",
+            "步数 08:00 · 历史记录 · 来源未注明 3,000 步"
+          ],
+          "status": "PASS"
+        }
+      ]
+    },
+    "daily-use": {
+      "command": "node daily-use.cjs",
+      "exitCode": 0,
+      "results": [
+        "BREATH-1 PASS: after 5s phase=呼气; reduced motion=none; early exit=0 logs.",
+        "BREATH-2 PASS: completed and closed=0 logs; completed and saved=1 minute after reload.",
+        "LIBRARY PASS: HRV search=1 result, 7/30-day logs=6/26, Esc closed detail, unknown=0, clear=12.",
+        "LAYOUT PASS: 320/390/768/1440 px home, no horizontal overflow; no uncaught page errors."
+      ]
+    },
+    "workspaces": {
+      "command": "node workspaces.cjs",
+      "exitCode": 0,
+      "results": [
+        "PASS 个人空间新建 331 毫升饮水记录，记录列表显示正确",
+        "PASS 模拟空间 7 个页面均能打开并持续标明模拟数据",
+        "PASS 个人与模拟记录双向隔离，切换与刷新后各自的新增和修改仍在",
+        "PASS 同日外出再返回后，步数与饮水条数增加，手动修改仍为 778 毫升",
+        "PASS 跨天补齐前一日、生成当天数据；重复刷新不会重复记账，个人数据维持 1 条",
+        "PASS 全过程未触发浏览器脚本异常"
+      ]
+    }
+  }
+}
