@@ -1,6 +1,23 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#f5f7fa"><title>动律 PulseFit · 健康与健身工作台</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="panels.css"><link rel="stylesheet" href="actions.css"><script src="icons.js" defer></script><script src="actions.js" defer></script><script src="panels.js" defer></script><script src="main.js" defer></script></head>
-<body><header class="top"><div class="topinner"><a class="brand" href="#home" aria-label="PulseFit 首页"><span class="pulsemark"><svg viewBox="0 0 44 40" fill="none" aria-hidden="true"><path d="M1 22h10l6-12 5 22 7-22 4 12h10" stroke="white" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/></svg></span><span>Pulse<span class="brandfit">Fit</span></span></a><nav aria-label="主导航"><button data-view="home"><i data-i="layout"></i>工作台</button><button data-view="plan"><i data-i="calendar"></i>训练计划</button><button data-view="records"><i data-i="history"></i>健康记录</button></nav><div class="topright"><span id="topdate"></span><span class="avatar" aria-label="个人工作台">PF</span></div></div></header>
-<main><section id="overview"><div class="hero"><div class="heroart"></div><div class="speedlines" aria-hidden="true"><i></i><i></i><i></i></div><div class="herocopy"><div class="heroeyebrow"><b></b> PERFORMANCE DASHBOARD</div><h1>健康与健身工作台</h1><p>掌握身体状态，让每一次进步都有迹可循。</p><button class="logbtn" onclick="openLog()"><i data-i="plus"></i>记录数据</button></div></div>
-<section aria-labelledby="summarytitle"><div class="sectionhead"><div><h2 id="summarytitle">今日概览</h2><span>DAILY OVERVIEW</span></div><span class="livestatus"><b></b> 今日数据</span></div><div id="metrics"></div></section><div id="panels"></div></section><section id="secondary" hidden></section></main>
-<footer><span class="footbrand">PulseFit</span><span>个人健康与健身工作台</span><span class="footright">数据保存在此设备</span></footer></body></html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f7f8f4"><title>PulseFit · 个人健康工作台</title>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="panels.css"><link rel="stylesheet" href="actions.css"><link rel="stylesheet" href="devices.css">
+<script src="icons.js" defer></script><script src="actions.js" defer></script><script src="panels.js" defer></script><script src="devices.js" defer></script><script src="main.js" defer></script>
+</head>
+<body><aside class="sidebar">
+<a class="brand" href="#home" aria-label="PulseFit 健康总览"><span class="brandmark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 20c0-7 6-13 14-13h8c-1 10-7 17-16 17l-5 3 3-6 12-10C13 14 8 16 4 20Z" fill="currentColor"/></svg></span>PulseFit</a>
+<div class="navgroup"><p>工作空间</p><nav aria-label="主导航">
+<button data-view="home"><i data-i="layout"></i>健康总览</button>
+<button data-view="records"><i data-i="book"></i>健康记录</button>
+<button data-view="plan"><i data-i="calendar"></i>训练计划</button></nav>
+<p class="navsep">数据管理</p><nav aria-label="数据管理"><button data-view="devices"><i data-i="watch"></i>设备与来源</button></nav></div>
+<div class="sidebottom"><span class="profilemark" aria-hidden="true"><i data-i="user"></i></span><div><strong>个人空间</strong><small>本机私密记录</small></div><i data-i="lock"></i></div>
+</aside>
+<div class="workspace"><header class="top"><div class="pageid"><span class="headericon"><i data-i="leaf"></i></span>健康工作台</div><div class="todaydate"><i data-i="calendar"></i><span id="todaydate"></span></div></header>
+<main><section id="overview"><div class="titlebar"><div><h1>健康总览</h1><p>回顾日常变化，了解自己的身体节奏。</p></div><button class="primary" onclick="openLog()"><i data-i="plus"></i>记一笔</button></div>
+<article class="hero"><div class="herocopy"><div class="hero-label"><span></span>每日摘要</div><h2>今天的健康快照</h2><p id="herotext"></p><button class="herolink" onclick="navigateTo('records')">查看健康记录<i data-i="book"></i></button></div></article>
+<div class="sectionhead"><h2>今日指标</h2><div class="sectiontools"><span id="sourcestatus"></span><button type="button" class="tune" onclick="chooseMetrics()" aria-label="自定义今日指标"><i data-i="tune"></i>自定义</button></div></div><div id="metrics"></div><div id="panels"></div>
+</section><section id="secondary" hidden></section></main>
+<footer><i data-i="lock"></i>健康记录保存在当前浏览器<span>PulseFit</span></footer></div>
+</body></html>

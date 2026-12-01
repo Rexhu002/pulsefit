@@ -14,3 +14,16 @@ chevron:'<path d="m9 6 6 6-6 6"/>',check:'<path d="m4 12 5 5L20 6"/>',x:'<path d
 };
 Object.assign(iconPaths,{calories:iconPaths.flame,minutes:iconPaths.clock,drop:iconPaths.water,droplet:iconPaths.water,footprints:iconPaths.steps,timer:iconPaths.clock,close:iconPaths.x,activity:iconPaths.chart});
 window.icon=(name,size=20)=>'<svg aria-hidden="true" width="'+Number(size)+'" height="'+Number(size)+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+(iconPaths[name]||iconPaths.chart)+'</svg>';
+Object.assign(iconPaths,{
+ leaf:'<path d="M19 4C10 3 4 7 5 14c.4 3 3 5 6 5 6 0 9-6 8-15ZM4 21l11-12"/>',
+ book:'<path d="M5 4h13a1 1 0 0 1 1 1v16H6a2 2 0 0 1-2-2V6a2 2 0 0 1 1-2Zm0 13h14M8 8h7m-7 4h5"/>',
+ watch:'<rect x="5" y="6" width="14" height="12" rx="4"/><path d="m8 6 1-4h6l1 4m-8 12 1 4h6l1-4m-4-9v3l2 1"/>',
+ user:'<circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
+ lock:'<rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v2"/>',
+ sleep:'<path d="M20 15a8.5 8.5 0 0 1-11-11A9 9 0 1 0 20 15Z"/><path d="M17 3v4m-2-2h4"/>',
+ heart:'<path d="M20 5c-2-2-6-2-8 1-2-3-6-3-8-1-4 4 0 9 8 15 8-6 12-11 8-15Z"/>',
+ smile:'<circle cx="12" cy="12" r="9"/><path d="M8 10h.1m8 0h.1m-7.5 4q3.5 4 7 0"/>'
+});
+Object.assign(iconPaths,{feeling:iconPaths.smile,moon:iconPaths.sleep,trend:iconPaths.chart});
+
+iconPaths.tune='<path d="M3 7h6m5 0h7M3 17h10m5 0h3"/><circle cx="11" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>';
