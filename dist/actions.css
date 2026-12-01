@@ -85,3 +85,21 @@
 .pf-form-hint{color:#63735e;line-height:1.65;font-size:13px;margin:0}
 .pf-record-row{cursor:pointer}
 @media(max-width:520px){.pf-record-row b{font-size:14px;white-space:normal;max-width:38%;text-align:right}.pf-form-pair>*{min-width:0}}
+.pf-weight{background:#e8ecf0;color:#526576}
+.pf-caffeine{background:#f4e7da;color:#805136}
+.pf-mindful{background:#e4ece0;color:#486640}
+.pf-distance{background:#e2eceb;color:#426862}
+.pf-breathe{text-align:center;color:#594869}
+.pf-breathe-guide{margin:0;color:#625c69;font-size:15px;line-height:1.6}
+.pf-breathe-orbit{position:relative;isolation:isolate;display:grid;place-items:center;height:205px;margin:8px 0}
+.pf-breathe-orb{position:absolute;z-index:-1;width:148px;height:148px;border-radius:50%;background:radial-gradient(circle at 36% 30%,#f3e7fb,#d9c1ec 64%,#b99ad6);box-shadow:0 0 0 10px #e9ddf24d,0 0 0 21px #eee6f447;animation:pf-breathe-cycle 10s ease-in-out 6 both}
+@keyframes pf-breathe-cycle{0%,100%{transform:scale(.76)}40%{transform:scale(1.08)}}
+.pf-breathe-phase{color:#493754;font-size:23px;font-weight:650;letter-spacing:.04em}
+.pf-breathe-time{font-size:14px;color:#5e5665}
+.pf-breathe-time b{font-variant-numeric:tabular-nums;color:#4c3b54;font-size:19px;padding-left:3px}
+.pf-breathe.is-complete .pf-breathe-orb{animation:none;transform:scale(.9)}
+.pf-breathe-actions{display:flex;justify-content:center;align-items:center;gap:8px}
+.pf-breathe-actions button[data-stop]{border:1px solid #dfd9e6;background:#faf8fc;color:#57465e;border-radius:10px;font-size:15px;font-weight:600;min-height:44px;padding:9px 15px;cursor:pointer}
+.pf-breathe-actions .pf-primary{width:auto;margin:0}
+.pf-breathe-actions [data-save][hidden]{display:none}
+@media(prefers-reduced-motion:reduce){.pf-breathe-orb{animation:none;transform:scale(.92)}}

@@ -27,3 +27,12 @@ Object.assign(iconPaths,{
 Object.assign(iconPaths,{feeling:iconPaths.smile,moon:iconPaths.sleep,trend:iconPaths.chart});
 
 iconPaths.tune='<path d="M3 7h6m5 0h7M3 17h10m5 0h3"/><circle cx="11" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>';
+Object.assign(iconPaths,{
+pulse:'<path d="M2 13h5l3-8 4 15 3-8h5"/>',
+library:'<rect x="3" y="4" width="4" height="16" rx="1"/><path d="M10 4v16m3-15 4-1 4 15-4 1z"/>',
+sun:'<circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/>',
+weight:'<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7 8q5-5 10 0l-3 4h-4zm5 2 2-3"/>',
+caffeine:'<path d="M3 8h13v6a6.5 6.5 0 0 1-13 0zm13 1h2a3 3 0 0 1 0 6h-2M3 22h15m-9-20v3m4-3v3"/>',
+distance:'<path d="M3 18c3-7 7 4 11-6m4-10a4 4 0 0 0-4 4c0 3 4 6 4 6s4-3 4-6a4 4 0 0 0-4-4Z"/><circle cx="4" cy="19" r="2"/>'});
+
+iconPaths.breath='<path d="M3 8h10a3 3 0 1 0-3-3M2 12h16a3 3 0 1 0-2-5M5 16h8a3 3 0 1 1-3 3"/>';

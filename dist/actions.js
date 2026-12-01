@@ -3,6 +3,10 @@
 
   const storageKey = "pulsefit-daily-v1";
   const metricInfo = {
+    weight: { name: "体重", unit: "kg", icon: "weight", observation: true, decimal: true, max: 1000 },
+    caffeine: { name: "咖啡因摄入", unit: "mg", icon: "caffeine", max: 10000, quick: [30, 80, 150] },
+    mindful: { name: "正念时长", unit: "分钟", icon: "leaf", max: 1440, quick: [5, 10, 20] },
+    distance: { name: "步行距离", unit: "km", icon: "distance", decimal: true, max: 1000, quick: [0.5, 1, 3] },
     restingHeartRate: { name: "静息心率", unit: "次/分钟", icon: "heart", watchOnly: true },
     hrv: { name: "心率变异性", unit: "ms", icon: "activity", watchOnly: true },
     sleep: { name: "睡眠时长", unit: "分钟", icon: "moon", max: 1440 },
@@ -118,6 +122,10 @@
       const last = newest(active.filter(row => row.source === "watch"));
       return { value: last?.amount ?? null, source: last ? "watch" : null };
     }
+    if (metricInfo[type].observation) {
+      const latest = newest(active);
+      return { value: latest.amount, source: latest.source };
+    }
     if (type === "feeling") {
       const last = newest(active);
       return { value: { mood: last.mood || "", body: last.body || "", time: last.time }, source: last.source };
@@ -129,8 +137,11 @@
       active = rows.filter(row => row.source === "manual" || row.legacyCombined);
     }
     const baseline = manualTotal || newest(active.filter(row => row.mode === "total"));
-    const deltas = active.filter(row => row.mode !== "total" && (!baseline || row.timestamp > baseline.timestamp));
-    return { value: (baseline?.amount ?? 0) + deltas.reduce((sum, row) => sum + row.amount, 0), source: sourcesOf(baseline ? [baseline, ...deltas] : deltas) };
+    const baselineIndex = baseline ? active.indexOf(baseline) : -1;
+    const deltas = active.filter((row, index) => row.mode === "increment" &&
+      (!baseline || row.timestamp > baseline.timestamp || (row.timestamp === baseline.timestamp && index > baselineIndex)));
+    const total = (baseline?.amount ?? 0) + deltas.reduce((sum, row) => sum + row.amount, 0);
+    return { value: metricInfo[type].decimal ? Number(total.toPrecision(14)) : total, source: sourcesOf(baseline ? [baseline, ...deltas] : deltas) };
   }
   function recalc(day) {
     for (const type of Object.keys(metricInfo)) {
@@ -171,11 +182,26 @@
     if (log.type === "sleep") return Math.floor(log.amount / 60) + " 小时 " + log.amount % 60 + " 分钟";
     return format(log.amount) + " " + metricInfo[log.type].unit;
   }
-  window.healthDayLogs = (key = today()) => (days[key]?.logs || []).filter(log => Object.hasOwn(metricInfo, log.type))
-    .slice().reverse().sort((a, b) => b.timestamp.localeCompare(a.timestamp)).map(log => ({
-      id: log.id, label: metricInfo[log.type].name, value: displayValue(log), time: log.time, source: log.source,
-      type: log.type, timestamp: log.timestamp, note: log.note || "", mode: log.mode, deviceId: log.deviceId, sourceId: log.sourceId
-    }));
+  function logView(log, date) {
+    return {
+      id: log.id, date, type: log.type, label: metricInfo[log.type].name, amount: log.amount ?? null,
+      value: displayValue(log), time: log.time, timestamp: log.timestamp, source: log.source,
+      note: log.note || "", mode: log.mode, deviceId: log.deviceId, sourceId: log.sourceId, externalId: log.externalId
+    };
+  }
+  const newestFirst = (a, b) => b.timestamp.localeCompare(a.timestamp);
+  window.healthDayLogs = (key = today()) => (days[key]?.logs || [])
+    .filter(log => Object.hasOwn(metricInfo, log.type)).reverse().sort(newestFirst).map(log => logView(log, key));
+  window.healthCatalogLogs = type => {
+    if (!Object.hasOwn(metricInfo, type)) return [];
+    const logs = [];
+    for (const day of Object.values(days)) {
+      for (const log of day.logs) {
+        if (log.type === type) logs.push(logView(log, day.date));
+      }
+    }
+    return logs.reverse().sort(newestFirst);
+  };
   function redraw() {
     window.renderAll?.();
     const section = document.querySelector("#secondary [data-secondary-view]");
@@ -194,29 +220,33 @@
     days = hydrate(readDays() || {});
     redraw();
   });
-  function addRecord(day, type, amount, note = "", workoutId = null) {
-    const stamp = new Date();
+  function addRecord(day, type, amount, note = "", workoutId = null, stamp = new Date()) {
     day.logs.push({ id: uid(), type, amount, note, workoutId, source: "manual", mode: "increment",
-      timestamp: stamp.toISOString(), time: timeNow() });
+      timestamp: stamp.toISOString(), time: stamp.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false }) });
   }
   function watchId(...fields) { return JSON.stringify(fields); }
   const validId = value => typeof value === "string" && value.trim() === value && value.length > 0 && value.length <= 128;
+  function validAmount(info, amount, mode) {
+    if (!Number.isFinite(amount) || amount < 0 || amount > (info.max ?? Infinity)) return false;
+    if (info.watchOnly) return amount > 0;
+    if (!info.decimal && !Number.isInteger(amount)) return false;
+    return mode === "total" || amount > 0;
+  }
   function prepareBatch(batch) {
     if (!batch || !validId(batch.deviceId) || !validId(batch.sourceId)) throw new TypeError("需要有效的设备和来源标识");
     if (!Array.isArray(batch.records) || batch.records.length > 1000 || !batch.records.length) throw new RangeError("每批应包含 1 至 1000 条记录");
     return batch.records.map(row => {
       if (!row || !validId(row.externalId) || !Object.hasOwn(metricInfo, row.type) || row.type === "feeling") throw new TypeError("记录标识或类型无效");
       const info = metricInfo[row.type];
-      const validAmount = info.watchOnly ? Number.isFinite(row.amount) && row.amount > 0
-        : Number.isInteger(row.amount) && row.amount >= 0 && row.amount <= info.max;
-      if (!validAmount) throw new RangeError("记录数值超出范围");
+      const mode = info.watchOnly || info.observation ? "observation" : "total";
+      if (!validAmount(info, row.amount, mode)) throw new RangeError("记录数值超出范围");
       if (typeof row.timestamp !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(row.timestamp)) throw new TypeError("时间戳需为带时区的 ISO 日期时间");
       const observed = new Date(row.timestamp);
       const [year, month, day] = row.timestamp.slice(0, 10).split("-").map(Number);
       if (!Number.isFinite(observed.getTime()) || day < 1 || day > new Date(Date.UTC(year, month, 0)).getUTCDate() || observed.getTime() > Date.now() + 300000) throw new RangeError("记录日期无效或晚于当前时间");
       return {
         externalId: row.externalId, sourceId: batch.sourceId, deviceId: batch.deviceId,
-        type: row.type, amount: row.amount, source: "watch", mode: info.watchOnly ? "observation" : "total",
+        type: row.type, amount: row.amount, source: "watch", mode,
         timestamp: observed.toISOString(), time: observed.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false }),
         date: dateKey(observed)
       };
@@ -334,6 +364,57 @@
     el.showModal();
     return el;
   }
+  window.startBreathing = () => {
+    const duration = 60000;
+    const started = performance.now();
+    const completedAt = new Date(Date.now() + duration);
+    let completed = false;
+    let saved = false;
+    const el = openDialog("一分钟呼吸练习",
+      '<div class="pf-breathe"><p class="pf-breathe-guide">吸气 4 秒，呼气 6 秒，重复 6 轮。</p>' +
+      '<div class="pf-breathe-orbit"><span class="pf-breathe-orb" aria-hidden="true"></span>' +
+      '<strong class="pf-breathe-phase" role="status" aria-live="polite" aria-atomic="true">吸气</strong></div>' +
+      '<div class="pf-breathe-time" role="timer" aria-live="off">剩余 <b>1:00</b></div></div>' +
+      '<div class="pf-breathe-actions"><button type="button" data-stop>结束练习</button>' +
+      '<button type="submit" class="pf-primary" data-save hidden disabled>保存 1 分钟正念</button></div>',
+      () => {
+        if (!completed || saved || !el.open) return false;
+        saved = true;
+        mutate(day => addRecord(day, "mindful", 1, "一分钟呼吸练习", null, completedAt), dateKey(completedAt));
+        toast("已保存 1 分钟正念");
+      });
+    const phase = el.querySelector(".pf-breathe-phase");
+    const timer = el.querySelector(".pf-breathe-time b");
+    const stop = el.querySelector("[data-stop]");
+    const saveBtn = el.querySelector("[data-save]");
+    const update = () => {
+      if (!el.open || completed) return;
+      const elapsed = Math.max(0, performance.now() - started);
+      const remaining = Math.max(0, Math.ceil((duration - elapsed) / 1000));
+      const label = remaining === 60 ? "1:00" : "0:" + String(remaining).padStart(2, "0");
+      if (label !== timer.textContent) timer.textContent = label;
+      if (elapsed >= duration) {
+        completed = true;
+        clearInterval(tick);
+        el.querySelector(".pf-breathe").classList.add("is-complete");
+        phase.textContent = "练习完成";
+        stop.textContent = "关闭";
+        saveBtn.hidden = false;
+        saveBtn.disabled = false;
+        return;
+      }
+      const nextPhase = elapsed % 10000 < 4000 ? "吸气" : "呼气";
+      if (nextPhase !== phase.textContent) phase.textContent = nextPhase;
+    };
+    stop.onclick = () => el.close();
+    const tick = setInterval(update, 150);
+    document.addEventListener("visibilitychange", update);
+    el.addEventListener("close", () => {
+      clearInterval(tick);
+      document.removeEventListener("visibilitychange", update);
+    }, { once: true });
+    return el;
+  };
   const optionList = (collection, selected) => Object.entries(collection).map(([key, item]) =>
     '<option value="' + key + '"' + (key === selected ? " selected" : "") + '>' + item.name + '</option>').join("");
   function options(values, selected) {
@@ -342,7 +423,7 @@
   function openLog(type, preset) {
     if (metricInfo[type]?.watchOnly) return viewObservation(type, newest(dayData().logs.filter(row => row.type === type)));
     if (Object.hasOwn(metricInfo, type)) return entryForm(type, today(), null, preset);
-    const el = openDialog("添加健康记录", '<div class="pf-type-grid">' + ["sleep", "steps", "feeling", "water", "minutes", "calories"].map(key =>
+    const el = openDialog("添加健康记录", '<div class="pf-type-grid">' + ["sleep", "steps", "feeling", "water", "minutes", "calories", "weight", "caffeine", "mindful", "distance"].map(key =>
       '<button type="button" data-type="' + key + '"><span class="pf-glyph pf-' + key + '">' + icon(metricInfo[key].icon) + '</span>' + metricInfo[key].name + '</button>').join("") + '</div>', () => false);
     el.querySelectorAll("[data-type]").forEach(button => button.onclick = () => entryForm(button.dataset.type, today()));
   }
@@ -366,7 +447,7 @@
     const editingWatch = original?.source === "watch";
     // Watch snapshots retain their identity for re-import. Corrections are manual overrides.
     const stamp = original?.time || timeNow();
-    const sourceNote = editingWatch ? '<p class="pf-form-hint">将保存一条手动修正，作为本日总量。</p>' : '';
+    const sourceNote = editingWatch ? '<p class="pf-form-hint">' + (info.observation ? '将保留原始测量，并保存手动修正值。' : '将保存一条手动修正，作为本日总量。') + '</p>' : '';
     let controls = "";
     if (type === "feeling") {
       const current = original || (typeof preset === "string" ? { mood: preset } : preset) || {};
@@ -377,13 +458,16 @@
       controls = '<div class="pf-form-pair"><label>睡眠小时<input type="number" name="hours" min="0" max="24" step="1" required value="' + Math.floor(minutes / 60) + '"></label>' +
         '<label>分钟<input name="minutePart" type="number" min="0" max="59" step="1" required value="' + minutes % 60 + '"></label></div>' +
         '<p class="pf-form-hint">按醒来日期记录。保存后将更新这一晚的总时长。</p>';
+    } else if (info.observation) {
+      controls = '<label>' + info.name + '<div class="pf-input-unit"><input type="number" inputmode="decimal" required name="amount" min="0" max="' + info.max +
+        '" step="any" value="' + (original?.amount ?? "") + '"><span>' + info.unit + '</span></div></label>';
     } else {
       const total = editingWatch || hasWatch || original?.mode === "total" || (!original && type === "steps");
       const amount = original?.amount ?? (total ? (prior[type] ?? info.quick[1]) : info.quick[1]);
       const allowIncrement = !editingWatch && !hasWatch;
       controls = '<label>记录方式<select name="mode"><option value="total"' + (total ? ' selected' : '') + '>当日总量</option>' +
         (allowIncrement ? '<option value="increment"' + (total ? '' : ' selected') + '>新增数量</option>' : '') + '</select></label>' +
-        '<label>' + info.name + '<div class="pf-input-unit"><input type="number" inputmode="numeric" required name="amount" min="0" max="' + info.max + '" step="1" value="' + amount +
+        '<label>' + info.name + '<div class="pf-input-unit"><input type="number" inputmode="' + (info.decimal ? 'decimal' : 'numeric') + '" required name="amount" min="0" max="' + info.max + '" step="' + (info.decimal ? 'any' : '1') + '" value="' + amount +
         '"><span>' + info.unit + '</span></div></label>' +
         (hasWatch && !editingWatch ? '<span class="pf-form-hint">已有手表记录，保存的当日总量将优先显示。</span>' : '');
     }
@@ -395,7 +479,7 @@
       const chosenDay = form.get("day");
       const chosenTime = form.get("time");
       let amount = null;
-      const mode = type === "sleep" || editingWatch ? "total" : form.get("mode") || "increment";
+      const mode = info.observation ? "observation" : type === "sleep" || editingWatch ? "total" : form.get("mode") || "increment";
       const mood = form.get("mood") || "", body = form.get("body") || "";
       if (type === "feeling" && !mood && !body) {
         const field = formEl.elements.mood;
@@ -406,7 +490,7 @@
       }
       if (type !== "feeling") {
         amount = type === "sleep" ? Number(form.get("hours")) * 60 + Number(form.get("minutePart")) : Number(form.get("amount"));
-        if (!Number.isInteger(amount) || amount < (mode === "total" ? 0 : 1) || amount > info.max) {
+        if (!validAmount(info, amount, mode)) {
           const field = formEl.elements.amount || formEl.elements.hours;
           field.setCustomValidity("请填写有效数值，最大为 " + info.max + " " + info.unit);
           field.reportValidity();
@@ -414,7 +498,8 @@
           return false;
         }
       }
-      const observed = new Date(chosenDay + "T" + chosenTime + ":00");
+      const observed = original && chosenDay === key && chosenTime === original.time
+        ? new Date(original.timestamp) : new Date(chosenDay + "T" + chosenTime + ":00");
       if (!original && dateKey(observed) === today() && chosenTime === timeNow()) observed.setSeconds(new Date().getSeconds(), new Date().getMilliseconds());
       mutate(day => {
         const existing = original && !editingWatch ? day.logs.find(row => row.id === original.id) : null;

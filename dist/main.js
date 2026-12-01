@@ -1,15 +1,19 @@
-const views=['home','records','plan','devices'];
+const views=['home','records','plan','devices','library','body','review'];
 let currentView='home';
 function localKey(offset=0){
  const d=new Date();d.setDate(d.getDate()+offset);
  return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
 }
 const metrics=[
- {key:'sleep',title:'昨夜睡眠',icon:'sleep',unit:'分钟',color:'#8278aa',bg:'#f1edf7',chart:'bars'},
- {key:'steps',title:'今日步数',icon:'steps',unit:'步',color:'#59836a',bg:'#eaf2e8',chart:'line'},
- {key:'water',title:'饮水量',icon:'water',unit:'ml',color:'#6495a7',bg:'#e8f2f4',chart:'bars'},
- {key:'minutes',title:'活动时长',icon:'clock',unit:'分钟',color:'#c18451',bg:'#fbefe2',chart:'line'},
+ {key:'sleep',title:'昨夜睡眠',icon:'sleep',unit:'分钟',color:'#8872c7',bg:'#f1edf7',chart:'bars'},
+ {key:'steps',title:'今日步数',icon:'steps',unit:'步',color:'#67a46c',bg:'#eaf2e8',chart:'line'},
+ {key:'water',title:'饮水量',icon:'water',unit:'ml',color:'#5699c9',bg:'#e8f2f4',chart:'bars'},
+ {key:'minutes',title:'活动时长',icon:'clock',unit:'分钟',color:'#d98a57',bg:'#fbefe2',chart:'line'},
  {key:'calories',title:'活动消耗',icon:'flame',unit:'kcal',color:'#b77958',bg:'#f9eaaa',chart:'bars'},
+ {key:'weight',title:'体重',icon:'weight',unit:'kg',color:'#849bbb',bg:'#eaf0f7',chart:'line'},
+ {key:'distance',title:'步行距离',icon:'distance',unit:'km',color:'#819d6b',bg:'#eff4e8',chart:'bars'},
+ {key:'caffeine',title:'咖啡因摄入',icon:'caffeine',unit:'mg',color:'#ba8f6f',bg:'#f5ede6',chart:'bars'},
+ {key:'mindful',title:'正念时长',icon:'leaf',unit:'分钟',color:'#9c83bb',bg:'#f0eaf7',chart:'bars'},
  {key:'feeling',title:'此刻感受',icon:'smile',color:'#8c835d',bg:'#f4efde'}
 ];
 const settingsKey='pulsefit-home-metrics-v1';
@@ -57,7 +61,7 @@ function renderMetrics(today){
  const days=Array.from({length:7},(_,i)=>healthDay(localKey(i-6)));
  for(const metric of metrics.filter(item=>selectedMetrics.includes(item.key))){
    const btn=document.createElement('button'),values=days.map(day=>day[metric.key]);
-   btn.className='metric';btn.type='button';btn.setAttribute('aria-label','记录'+metric.title);
+   btn.className='metric';btn.type='button';btn.setAttribute('aria-label','查看'+metric.title+'详情');
    btn.innerHTML='<div class="metric-top"><span class="metric-icon" style="background:'+metric.bg+';color:'+metric.color+'">'+icon(metric.icon,18)+'</span>'+metric.title+'</div><div class="metric-value">'+metricValue(metric,today[metric.key])+'</div>'+spark(metric,values)+'<div class="metric-meta">近 7 天 · 已记录 '+values.filter(Number.isFinite).length+' 天</div>';
    if(today.source==='mixed' && today.metricSources?.[metric.key]==='demo'){
      const source=document.createElement('span');source.className='demo-tag';source.textContent='示例';btn.querySelector('.metric-top').append(source);
@@ -69,10 +73,12 @@ function renderMetrics(today){
      const graph=btn.querySelector('.nohistory');if(graph)graph.textContent=recent?'最近记录 '+recent.time:'记录当下的心情或身体感受';
      btn.querySelector('.metric-meta').textContent='近 7 天 · 已记录 '+values.filter(Boolean).length+' 天';
    }
-   btn.onclick=()=>openLog(metric.key);box.append(btn);
+   btn.onclick=()=>showMetricDetail(metric.key);box.append(btn);
  }
- const parts=[];if(Number.isFinite(today.sleep))parts.push('昨夜睡眠 '+Math.floor(today.sleep/60)+' 小时 '+today.sleep%60+' 分');if(Number.isFinite(today.steps))parts.push('今日已走 '+today.steps.toLocaleString('zh-CN')+' 步');
- document.getElementById('herotext').textContent=parts.length?parts.join('，')+'。':'从一条睡眠、活动或感受记录开始。';
+ const feeling=today.feeling;
+ document.getElementById('herotitle').textContent=feeling?.mood?'此刻，心情'+feeling.mood:'今天感觉如何？';
+ const body=feeling?.body?'身体感受：'+feeling.body+'。':'';
+ document.getElementById('herotext').textContent=feeling?body+'最近记录于 '+feeling.time+(today.metricSources.feeling==='demo'?' · 示例':''):'花一点时间，留意身体和心情。';
  const label={demo:'示例数据',manual:'手动记录',watch:'手表数据',mixed:'多来源记录'};
  document.getElementById('sourcestatus').textContent=label[today.source]||'今日记录';
 }
@@ -85,7 +91,12 @@ window.renderAll=()=>{
  document.querySelectorAll('[data-view]').forEach(el=>{el.classList.toggle('active',el.dataset.view===currentView);el.setAttribute('aria-current',el.dataset.view===currentView?'page':'false')});
  document.getElementById('overview').hidden=currentView!=='home';
  document.getElementById('secondary').hidden=currentView==='home';
- if(currentView==='home'){renderMetrics(healthDay(localKey()));renderPanels()}
+ const selected=document.querySelector('[data-view="'+currentView+'"]');
+ const title=selected?.textContent?.trim()||'健康总览';document.getElementById('crumbname').textContent=title;document.title='PulseFit · '+title;
+ if(currentView==='home'){renderMetrics(healthDay(localKey()));renderBodyCard();renderPanels();renderReviewCards()}
+ else if(currentView==='body')renderBodyView();
+ else if(currentView==='library')renderLibrary();
+ else if(currentView==='review')renderReview();
  else if(currentView==='devices')renderDevices();
  else renderSecondary(currentView);
 };

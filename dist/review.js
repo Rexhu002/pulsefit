@@ -1,0 +1,211 @@
+(() => {
+  "use strict";
+  const fields = [
+    { key: "sleep", label: "睡眠", unit: "分钟", icon: "sleep", color: "violet" },
+    { key: "steps", label: "步数", unit: "步", icon: "steps", color: "peach" },
+    { key: "water", label: "饮水", unit: "毫升", icon: "water", color: "aqua" },
+    { key: "minutes", label: "活动时长", unit: "分钟", icon: "clock", color: "peach" },
+    { key: "mindful", label: "正念时长", unit: "分钟", icon: "leaf", color: "violet" },
+    { key: "calories", label: "活动消耗", unit: "千卡", icon: "flame", color: "peach" },
+    { key: "weight", label: "体重", unit: "公斤", icon: "weight", color: "aqua", decimals: 1 },
+    { key: "distance", label: "步行距离", unit: "公里", icon: "steps", color: "peach", decimals: 2 },
+    { key: "caffeine", label: "咖啡因摄入", unit: "毫克", icon: "coffee", color: "violet" },
+    { key: "restingHeartRate", label: "静息心率", unit: "次/分", icon: "heart", color: "rose" },
+    { key: "hrv", label: "心率变异性", unit: "毫秒", icon: "activity", color: "violet" }
+  ];
+  const feel = { key: "feeling", label: "身心感受", icon: "smile", color: "rose" };
+  const allFields = [...fields, feel];
+  const num = (value, decimals = 0) => value.toLocaleString("zh-CN", { maximumFractionDigits: decimals });
+  function element(tag, cls, value) {
+    const item = document.createElement(tag);
+    if (cls) item.className = cls;
+    if (value !== undefined) item.textContent = value;
+    return item;
+  }
+  function glyph(name, size = 19) {
+    const el = element("span", "rv-glyph");
+    el.innerHTML = window.icon(name, size);
+    return el;
+  }
+  function dateRow(offset, today) {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset, 12);
+    const key = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+    return { key, label: (d.getMonth() + 1) + "月" + d.getDate() + "日", short: (d.getMonth() + 1) + "/" + d.getDate(), data: window.healthDay(key) };
+  }
+  function readPeriod() {
+    const today = new Date();
+    const days = Array.from({ length: 14 }, (_, i) => dateRow(i - 13, today));
+    const sources = days.flatMap(day => allFields.map(field => day.data.metricSources?.[field.key]));
+    const personal = sources.some(source => source && source !== "demo");
+    const demo = !personal && sources.includes("demo");
+    // Legacy mixed totals can contain both demo and personal entries. They have no reliable comparison basis.
+    function observed(day, field) {
+      const source = day.data.metricSources?.[field.key];
+      if (personal ? !["watch", "manual"].includes(source) : source !== "demo") return null;
+      const value = day.data[field.key];
+      if (field.key === "feeling") return value?.mood || value?.body ? value : null;
+      return Number.isFinite(value) ? value : null;
+    }
+    function entries(items, field) {
+      return items.map(day => ({ ...day, value: observed(day, field) }));
+    }
+    const recent = days.slice(7);
+    const previous = days.slice(0, 7);
+    const metrics = fields.map(field => {
+      const series = entries(recent, field);
+      const active = series.filter(day => day.value !== null);
+      const prior = entries(previous, field).filter(day => day.value !== null);
+      const mean = group => group.length ? group.reduce((sum, day) => sum + day.value, 0) / group.length : null;
+      return { ...field, series, active, prior, average: mean(active), baseline: mean(prior) };
+    });
+    return { recent, previous, metrics, feelings: entries(recent, feel).filter(day => day.value !== null), observed, label: demo ? "示例记录" : "个人记录", demo };
+  }
+  function valueText(metric, value) {
+    if (value === null) return "尚无记录";
+    if (metric.key === "sleep") {
+      const minutes = Math.round(value);
+      return Math.floor(minutes / 60) + "小时" + (minutes % 60 ? minutes % 60 + "分" : "");
+    }
+    return num(value, metric.decimals) + " " + metric.unit;
+  }
+  function trendText(metric) {
+    if (!metric.active.length) return "近 7 天尚无记录";
+    if (!metric.prior.length) return "前 7 天尚无记录";
+    if (metric.active.length < 3 || metric.prior.length < 3) return "可比较的记录天数较少";
+    const change = Number((metric.average - metric.baseline).toFixed(metric.decimals || 0));
+    if (!change) return "日均值与前 7 天持平";
+    return "日均" + (change > 0 ? "增加 " : "减少 ") + num(Math.abs(change), metric.decimals) + " " + metric.unit;
+  }
+  function insightTiles(period) {
+    const grid = element("div", "rv-tiles");
+    // Show two different metrics, favouring those with sufficient coverage to describe a pattern.
+    const ranked = [...period.metrics].sort((a, b) => Math.min(3, b.active.length) - Math.min(3, a.active.length));
+    ranked.slice(0, 2).forEach(metric => {
+      const button = element("button", "rv-tile rv-" + metric.color);
+      button.type = "button";
+      button.onclick = () => window.showMetricDetail(metric.key);
+      const heading = element("span", "rv-tile-head");
+      const label = element("span", "rv-topic", metric.label);
+      heading.append(glyph(metric.icon), label, element("span", "rv-source", period.label));
+      const title = element("strong", "rv-tile-title");
+      const detail = element("span", "rv-tile-note");
+      if (!metric.active.length) {
+        title.textContent = "近 7 天尚无" + metric.label + "记录";
+        detail.textContent = "查看指标与记录入口";
+      } else if (metric.key === "steps" && metric.active.length > 1) {
+        const peak = metric.active.reduce((best, row) => row.value > best.value ? row : best);
+        title.textContent = peak.label + "走得最多";
+        detail.textContent = valueText(metric, peak.value) + " · 已记录 " + metric.active.length + " 天";
+      } else {
+        title.textContent = (metric.key === "sleep" ? "平均睡眠 " : "日均" + metric.label + " ") + valueText(metric, metric.average);
+        detail.textContent = (metric.active.length >= 3 && metric.prior.length >= 3 ? trendText(metric) + " · " : "") + "近 7 天已记录 " + metric.active.length + " 天";
+      }
+      const bars = element("span", "rv-spark");
+      bars.setAttribute("aria-hidden", "true");
+      const max = Math.max(1, ...metric.active.map(row => row.value));
+      for (const day of metric.series) {
+        const bar = element("i", day.value === null ? "rv-missing" : "");
+        bar.style.height = (day.value === null ? 5 : Math.max(6, 38 * day.value / max)) + "px";
+        bars.append(bar);
+      }
+      button.append(heading, title, detail, bars);
+      grid.append(button);
+    });
+    return grid;
+  }
+  window.renderReviewCards = () => {
+    const root = document.getElementById("insights");
+    if (!root) return;
+    const head = element("div", "rv-section-head");
+    const link = element("button", "rv-text-button", "查看周回顾");
+    link.type = "button";
+    link.onclick = () => window.navigateTo("review");
+    head.append(element("h2", "", "健康提要"), link);
+    root.replaceChildren(head, insightTiles(readPeriod()));
+  };
+  function cardHeading(title, meta) {
+    const head = element("div", "rv-card-head");
+    head.append(element("h2", "", title));
+    if (meta) head.append(element("span", "rv-meta", meta));
+    return head;
+  }
+  function dateRange(list) { return list[0].short + " – " + list.at(-1).short; }
+  function comparisons(period) {
+    const box = element("section", "rv-panel");
+    box.append(cardHeading("两周对照", "仅计有记录日的日均值"));
+    const scroll = element("div", "rv-table-scroll");
+    const table = element("table", "rv-table");
+    const thead = table.createTHead();
+    const row = thead.insertRow();
+    ["指标", "近 7 天", "前 7 天", "变化"].forEach(name => row.append(element("th", "", name)));
+    const body = table.createTBody();
+    const displayed = period.metrics.filter(metric => !["hrv", "restingHeartRate", "weight", "distance", "caffeine"].includes(metric.key) || metric.active.length || metric.prior.length);
+    for (const metric of displayed) {
+      const r = body.insertRow();
+      const label = element("button", "rv-metric-link rv-" + metric.color);
+      label.type = "button";
+      label.onclick = () => window.showMetricDetail(metric.key);
+      label.append(glyph(metric.icon, 15), element("span", "", metric.label));
+      r.insertCell().append(label);
+      for (const [value, count] of [[metric.average, metric.active.length], [metric.baseline, metric.prior.length]]) {
+        const cell = r.insertCell();
+        cell.append(element("strong", "", value === null ? "—" : valueText(metric, value)), element("small", "", count + " / 7 天"));
+      }
+      r.insertCell().append(element("span", "rv-delta", trendText(metric)));
+    }
+    scroll.append(table);
+    box.append(scroll);
+    return box;
+  }
+  function coverage(period) {
+    const box = element("section", "rv-panel");
+    box.append(cardHeading("每日记录", "近 7 天"));
+    const grid = element("div", "rv-days");
+    period.recent.forEach(day => {
+      const types = allFields.filter(field => period.observed(day, field) !== null);
+      const col = element("div", "rv-day");
+      const bar = element("div", "rv-day-bar");
+      bar.style.setProperty("--rv-load", (types.length / allFields.length * 100) + "%");
+      col.append(element("strong", "", types.length + " 项"), bar, element("small", "", day.short));
+      col.title = day.label + " · " + (types.map(type => type.label).join("、") || "尚无记录");
+      grid.append(col);
+    });
+    const count = period.recent.filter(day => allFields.some(field => period.observed(day, field) !== null)).length;
+    box.append(grid, element("p", "rv-footnote", "近 7 天有 " + count + " 天留下了健康记录。"));
+    return box;
+  }
+  function moods(period) {
+    const box = element("section", "rv-panel rv-mood");
+    box.append(cardHeading("身心感受", period.feelings.length + " / 7 天"));
+    const tags = element("div", "rv-feel-tags");
+    for (const [key, label] of [["mood", "心情"], ["body", "身体"]]) {
+      const counts = new Map();
+      period.feelings.forEach(({ value }) => {
+        if (value[key]) counts.set(value[key], (counts.get(value[key]) || 0) + 1);
+      });
+      const line = element("div", "rv-feel-line");
+      line.append(element("strong", "", label));
+      if (!counts.size) line.append(element("span", "rv-meta", "尚无记录"));
+      [...counts].sort((a, b) => b[1] - a[1]).forEach(([name, n]) => line.append(element("span", "rv-feel-tag", name + " · " + n + " 天")));
+      tags.append(line);
+    }
+    const link = element("button", "rv-text-button", "查看感受记录");
+    link.type = "button";
+    link.onclick = () => window.showMetricDetail("feeling");
+    box.append(tags, element("p", "rv-footnote", "按每天最后一次记录的感受统计。"), link);
+    return box;
+  }
+  window.renderReview = () => {
+    const root = document.getElementById("secondary");
+    const period = readPeriod();
+    const view = element("div", "rv-page");
+    const head = element("div", "rv-page-head");
+    const title = element("div");
+    title.append(element("h1", "", "健康周回顾"), element("p", "", "近 7 天 " + dateRange(period.recent) + "　·　前 7 天 " + dateRange(period.previous)));
+    head.append(title, element("span", "rv-page-source", period.label));
+    const bottom = element("div", "rv-bottom");
+    bottom.append(coverage(period), moods(period));
+    view.append(head, insightTiles(period), comparisons(period), bottom);
+    root.replaceChildren(view);
+  };
+})();
