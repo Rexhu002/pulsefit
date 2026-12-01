@@ -1,7 +1,9 @@
 (() => {
   "use strict";
 
-  const storageKey = "pulsefit-personal-v2";
+  const isMockWorkspace = Boolean(window.location?.search && new URLSearchParams(window.location.search).get("demo") === "1");
+  window.isMockWorkspace = isMockWorkspace;
+  const storageKey = isMockWorkspace ? "pulsefit-sandbox-v1" : "pulsefit-personal-v2";
   const legacyStorageKey = "pulsefit-daily-v1";
   const metricInfo = {
     weight: { name: "体重", unit: "kg", icon: "weight", observation: true, decimal: true, max: 1000 },
@@ -38,16 +40,36 @@
   const sampleSources = new Set(["demo", "sample", "example", "示例"]);
   // Only starter plans used fixed IDs. User-created plans have generated IDs.
   const starterWorkoutIds = new Set(["morning-run", "strength", "stretch"]);
+  let persistent = true;
+  let seededThrough = "";
+  function serialize(data) {
+    return JSON.stringify(isMockWorkspace ? { through: seededThrough, days: data } : data);
+  }
+  function readSandbox(raw) {
+    const snapshot = raw ? JSON.parse(raw) : null;
+    const saved = snapshot?.days ?? {};
+    seededThrough = snapshot?.through || "";
+    if (seededThrough < today()) {
+      const fresh = window.createMockHealthDays(new Date(), seededThrough);
+      for (const [date, day] of Object.entries(fresh)) saved[date] ??= day;
+      seededThrough = today();
+      try { localStorage.setItem(storageKey, serialize(saved)); }
+      catch { persistent = false; }
+    }
+    return hydrate(saved);
+  }
   function readDays() {
     try {
-      const parsed = JSON.parse(localStorage.getItem(storageKey) ?? localStorage.getItem(legacyStorageKey));
+      const raw = localStorage.getItem(storageKey);
+      if (isMockWorkspace) return readSandbox(raw);
+      const parsed = JSON.parse(raw ?? localStorage.getItem(legacyStorageKey));
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return hydrate(parsed);
-    } catch {}
+    } catch { }
     return null;
   }
   function preparePersonalDay(day) {
-    day.logs = (day.logs || []).filter(row => !sampleSources.has(row.source));
-    day.schedule = (day.schedule || []).filter(row => !sampleSources.has(row.source) && (row.source || !starterWorkoutIds.has(row.id)));
+    day.logs = (day.logs || []).filter(row => !row.mock && !sampleSources.has(row.source));
+    day.schedule = (day.schedule || []).filter(row => !row.mock && !sampleSources.has(row.source) && (row.source || !starterWorkoutIds.has(row.id)));
     for (const row of day.logs) {
       // Untagged old entries cannot be attributed from matching amounts or times.
       row.source ||= "legacy";
@@ -99,13 +121,15 @@
     return day;
   }
   function hydrate(saved) {
-    for (const day of Object.values(saved)) preparePersonalDay(day);
+    for (const day of Object.values(saved)) {
+      if (isMockWorkspace) recalc(day);
+      else preparePersonalDay(day);
+    }
     return saved;
   }
-  let days = readDays() || {};
-  let persistent = true;
+  let days = readDays() || (isMockWorkspace ? readSandbox(null) : {});
   function save() {
-    try { localStorage.setItem(storageKey, JSON.stringify(days)); }
+    try { localStorage.setItem(storageKey, serialize(days)); }
     catch { persistent = false; }
   }
   function dayData(key = today()) { return days[key] ||= recalc(emptyDay(key)); }
@@ -129,7 +153,7 @@
   }
   function logView(log, date) {
     return {
-      id: log.id, date, type: log.type, label: metricInfo[log.type].name, amount: log.amount ?? null,
+      id: log.id, date, type: log.type, label: metricInfo[log.type].name, amount: log.amount ?? null, mock: Boolean(log.mock),
       value: displayValue(log), time: log.time, timestamp: log.timestamp, source: log.source,
       note: log.note || "", mode: log.mode, deviceId: log.deviceId, sourceId: log.sourceId, externalId: log.externalId
     };
@@ -161,7 +185,7 @@
     redraw();
   }
   window.addEventListener("storage", event => {
-    if (event.key !== storageKey && event.key !== legacyStorageKey && event.key !== null) return;
+    if (event.key !== null && event.key !== storageKey && (isMockWorkspace || event.key !== legacyStorageKey)) return;
     days = readDays() || {};
     redraw();
   });
@@ -233,7 +257,7 @@
       }
       if (affected.size) {
         for (const day of affected) recalc(day);
-        localStorage.setItem(storageKey, JSON.stringify(draft));
+        localStorage.setItem(storageKey, serialize(draft));
         days = draft;
         persistent = true;
         redraw();
@@ -263,7 +287,7 @@
         if (row.source !== "watch" || !Object.hasOwn(result, row.type)) continue;
         const last = result[row.type];
         if (!last || row.timestamp >= last.timestamp) {
-          result[row.type] = { amount: row.amount, timestamp: row.timestamp, deviceId: row.deviceId, sourceId: row.sourceId };
+          result[row.type] = { amount: row.amount, timestamp: row.timestamp, deviceId: row.deviceId, sourceId: row.sourceId, mock: Boolean(row.mock) };
         }
       }
     }
@@ -557,7 +581,7 @@
           logs.map(log => {
             const info = metricInfo[log.type];
             return '<button type="button" class="pf-record-row" data-date="' + escapeHtml(day.date) + '" data-entry="' + escapeHtml(log.id) + '"><span class="pf-glyph pf-' + log.type + '">' + icon(info.icon, 21) + '</span><span class="pf-row-title"><strong>' + escapeHtml(log.note || info.name) + '</strong>' +
-              '<small>' + escapeHtml(log.time) + ' · ' + (sourceNames[log.source] || "历史记录") + (log.note ? ' · ' + info.name : '') + '</small></span><b>' + escapeHtml(displayValue(log)) + '</b><span class="pf-chevron" aria-label="查看记录">›</span></button>';
+              '<small>' + escapeHtml(log.time) + ' · ' + (log.mock ? (log.source === "watch" ? "模拟手表" : "模拟记录") : sourceNames[log.source] || "历史记录") + (log.note ? ' · ' + info.name : '') + '</small></span><b>' + escapeHtml(displayValue(log)) + '</b><span class="pf-chevron" aria-label="查看记录">›</span></button>';
           }).join("");
       }).join("");
       card.innerHTML = '<div class="pf-card-head"><h2>记录明细</h2><select aria-label="筛选记录类型" class="pf-filter"><option value="all">全部类型</option>' +

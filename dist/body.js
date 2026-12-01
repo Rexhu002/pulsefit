@@ -211,7 +211,7 @@
     head.append(el('h2','','身体信号'),button('bs-detail-link','查看趋势',()=>window.navigateTo('body')));
     const list=el('div','bs-rows');list.append(rowCard('hrv'),rowCard('restingHeartRate'));
     const footer=el('div','bs-card-foot');
-    footer.append(el('span','','来源：手表导入'),button('bs-source-link','设备与来源',devices));
+    footer.append(el('span','',window.isMockWorkspace?'来源：模拟手表':'来源：手表导入'),button('bs-source-link','设备与来源',devices));
     card.append(head,list,footer);
     host.replaceChildren(card);
   };
@@ -322,7 +322,7 @@
     } else {
       header.append(button('bs-example-link','查看示例报告',openExample));
       const source=el('div','bs-view-source');
-      source.append(glyph('watch',16),el('span','','来源：手表导入'));
+      source.append(glyph('watch',16),el('span','',window.isMockWorkspace?'来源：模拟手表':'来源：手表导入'));
       page.append(source,...reportPanels(personal),contextNotes());
     }
     host.replaceChildren(page);

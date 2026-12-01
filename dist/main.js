@@ -16,7 +16,7 @@ const metrics=[
  {key:'mindful',title:'正念时长',icon:'leaf',unit:'分钟',color:'#9c83bb',bg:'#f0eaf7',chart:'bars'},
  {key:'feeling',title:'此刻感受',icon:'smile',color:'#8c835d',bg:'#f4efde'}
 ];
-const settingsKey='pulsefit-home-metrics-v1';
+const settingsKey=window.isMockWorkspace?'pulsefit-sandbox-metrics-v1':'pulsefit-home-metrics-v1';
 const defaults=['sleep','steps','water','minutes'];
 let selectedMetrics=defaults;
 try{
@@ -139,6 +139,16 @@ function setNavigation(open){sidebar.classList.toggle('menu-open',open);navToggl
 navToggle.onclick=()=>setNavigation(navToggle.getAttribute('aria-expanded')!=='true');
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&navToggle.getAttribute('aria-expanded')==='true'){setNavigation(false);navToggle.focus()}});
 document.addEventListener('click',event=>{if(!sidebar.contains(event.target))setNavigation(false)});
+if(window.isMockWorkspace){
+ document.body.classList.add('mockspace');
+ document.querySelector('.sidebottom strong').textContent='模拟空间';
+ document.querySelector('.sidebottom small').textContent='独立保存模拟记录';
+ document.querySelector('.crumb').firstChild.textContent='模拟工作台 ';
+ const swap=document.getElementById('workspace-switch');
+ const personalUrl=new URL(location.href);personalUrl.searchParams.delete('demo');personalUrl.hash='home';swap.href=personalUrl.href;
+ swap.querySelector('span').textContent='返回个人空间';
+ const label=document.createElement('strong');label.className='mocklabel';label.textContent='模拟数据';swap.before(label);
+}
 renderCategories();
 window.navigateTo=view=>{
  setNavigation(false);
@@ -151,7 +161,7 @@ window.renderAll=()=>{
  document.getElementById('overview').hidden=currentView!=='home';
  document.getElementById('secondary').hidden=currentView==='home';
  const selected=document.querySelector('[data-view="'+currentView+'"]');
- const title=selected?.textContent?.trim()||'健康总览';document.getElementById('crumbname').textContent=title;document.title='PulseFit · '+title;
+ const title=selected?.textContent?.trim()||'健康总览';document.getElementById('crumbname').textContent=title;document.title=(window.isMockWorkspace?'PulseFit 模拟空间 · ':'PulseFit · ')+title;
  if(currentView==='home'){renderMetrics(healthDay(localKey()));renderJournal();renderBodyCard();renderPanels();renderReviewCards()}
  else if(currentView==='body')renderBodyView();
  else if(currentView==='library')renderLibrary();
