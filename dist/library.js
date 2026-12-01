@@ -18,7 +18,10 @@
     ['feeling','身心感受','心理健康','','smile','情绪 心情 心境'],
     ['mindful','正念时长','心理健康','分钟','leaf','冥想 正念']
   ].map(([type,title,category,unit,icon,terms]) => ({type,title,category,unit,icon,terms}));
-  const sourceName = {demo:'示例记录',manual:'手动记录',watch:'设备导入',mixed:'多种来源'};
+  const sourceName = {manual:'手动记录',watch:'设备导入',legacy:'历史记录',mixed:'多种来源'};
+  function personalLogs(type) {
+    return window.healthCatalogLogs(type).filter(log => Object.hasOwn(sourceName,log.source));
+  }
   const observation = new Set(['restingHeartRate','hrv','weight']);
   const watchOnly = new Set(['restingHeartRate','hrv']);
   const localIcon = {
@@ -62,7 +65,8 @@
     if(!logs.length)return null;
     const date=logs[0].date;
     const day=window.healthDay(date);
-    return {date,value:day[item.type],source:day.metricSources[item.type]};
+    const source=day.metricSources[item.type];
+    return Object.hasOwn(sourceName,source) ? {date,value:day[item.type],source} : null;
   }
   function latestText(item,latest) {
     return latest ? shortDate(latest.date)+' · '+(sourceName[latest.source]||'健康记录') : watchOnly.has(item.type)?'等待设备数据':'可手动添加';
@@ -70,7 +74,8 @@
   function historyDays(item,range) {
     return Array.from({length:range},(_,i)=>{
       const date=dayKey(i-range+1),day=window.healthDay(date);
-      return {date,value:day[item.type],source:day.metricSources[item.type]};
+      const source=day.metricSources[item.type];
+      return {date,value:Object.hasOwn(sourceName,source)?day[item.type]:null,source};
     });
   }
   function bars(item,days,mini) {
@@ -95,7 +100,7 @@
   }
 
   function metricRow(item) {
-    const logs=window.healthCatalogLogs(item.type);
+    const logs=personalLogs(item.type);
     const latest=latestOf(item,logs);
     const row=el('button','library-row');row.type='button';row.dataset.libraryType=item.type;
     const text=el('span','library-row-copy');
@@ -123,6 +128,12 @@
     }
   }
 
+  window.openHealthCategory=label=>{
+    category=Object.hasOwn(categories,label) ? label : '全部';
+    query='';
+    window.navigateTo('library');
+  };
+
   window.renderLibrary=()=>{
     const host=document.getElementById('secondary');
     const page=el('section','library-page');
@@ -145,7 +156,7 @@
     const item=catalog.find(m=>m.type===type);if(!item)return;
     if(activeDialog)activeDialog.close();
     const dialog=el('dialog','library-detail');activeDialog=dialog;
-    const logs=window.healthCatalogLogs(type),latest=latestOf(item,logs);
+    const logs=personalLogs(type),latest=latestOf(item,logs);
     dialog.setAttribute('aria-labelledby','library-detail-title');
     const head=el('header','library-detail-head');const title=el('h2','',item.title);title.id='library-detail-title';
     const close=el('button','library-close');close.type='button';close.setAttribute('aria-label','关闭指标详情');close.innerHTML=glyph('x',18);close.onclick=()=>dialog.close();

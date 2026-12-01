@@ -3,17 +3,15 @@
     sleep: { label: '睡眠', unit: '小时', divisor: 60, step: 1 },
     steps: { label: '步数', unit: '步', divisor: 1, step: 1000 },
     water: { label: '饮水', unit: '毫升', divisor: 1, step: 250 },
-    minutes: { label: '活动', unit: '分钟', divisor: 1, step: 10 }
+    minutes: { label: '活动', unit: '分钟', divisor: 1, step: 10 },
+    mindful: { label: '正念', unit: '分钟', divisor: 1, step: 1 },
+    weight: { label: '体重', unit: '公斤', divisor: 1, step: .1 },
+    distance: { label: '步行距离', unit: '公里', divisor: 1, step: .1 },
+    calories: { label: '活动消耗', unit: '千卡', divisor: 1, step: 50 },
+    caffeine: { label: '咖啡因', unit: '毫克', divisor: 1, step: 10 },
+    restingHeartRate: { label: '静息心率', unit: '次/分', divisor: 1, step: 5 },
+    hrv: { label: '心率变异性', unit: '毫秒', divisor: 1, step: 5 }
   };
-  const moods = ['低落', '紧张', '平静', '愉快', '很棒'];
-  const faceColors = ['#c9d0d4', '#d6cde9', '#f7df92', '#c5dba7', '#8fc9aa'];
-  const faces = [
-    '<path d="m12 16 4 1m9 0 4-1m-12 11q4-5 8-1"/>',
-    '<path d="m13 16 3 2-3 2m15-4-3 2 3 2m-12 7 3-1 3 1 3-1"/>',
-    '<path d="M13 17v2m13-2v2m-9 7h7"/>',
-    '<path d="M13 17v2m13-2v2m-10 5q5 7 11-1"/>',
-    '<path d="M10.8 18q2.5-5.5 5.7-1m8.2.1q2.4-4.7 5.3.1m-15 6.2q5 13 12-1.1z"/>'
-  ];
   const svgNS = 'http://www.w3.org/2000/svg';
   let active;
   let range = 7;
@@ -34,9 +32,16 @@
     return { key, short: month + '/' + day, label: month + '月' + day + '日', stats: window.healthDay(key) };
   }
 
+  function personalValue(day, type) {
+    const source = day.stats.metricSources?.[type];
+    if (['watch','manual','legacy'].includes(source)) return day.stats[type];
+    if (source !== 'mixed') return null;
+    const rows = window.healthDayLogs(day.key).filter(log => log.type === type);
+    return rows.length && rows.every(row => ['manual','watch','legacy'].includes(row.source)) ? day.stats[type] : null;
+  }
   function sourceLabel(source) {
     if (!source) return '';
-    if (source === 'demo' || source === '示例' || source === 'sample') return '示例记录';
+    if (source === 'legacy') return '历史记录 · 来源未注明';
     if (source === 'mixed') return '混合来源';
     if (source === 'watch') return '穿戴设备';
     return source === 'manual' || source === 'user' ? '手动记录' : String(source);
@@ -54,10 +59,14 @@
     close.onclick = () => dialog.close();
     head.append(title, close);
     dialog.append(head);
-    const logs = window.healthDayLogs(day.key);
+    const logs = window.healthDayLogs(day.key).filter(log => ['watch','manual','legacy'].includes(log.source));
     if (!logs.length) dialog.append(el('p', 'hp-log-empty', '这一天还没有健康记录。'));
     for (const log of logs) {
-      const row = el('div', 'hp-log-row');
+      const row = el(log.source === 'legacy' ? 'div' : 'button', 'hp-log-row');
+      if (log.source !== 'legacy') {
+        row.type = 'button';
+        row.onclick = () => {dialog.close(); window.editHealthLog(day.key, log.id);};
+      }
       const text = el('div', 'hp-log-copy');
       text.append(el('strong', '', log.label), el('small', '', [log.time, sourceLabel(log.source)].filter(Boolean).join(' · ')));
       row.append(text, el('span', 'hp-log-value', log.value));
@@ -86,11 +95,11 @@
   function formatValue(raw) {
     if (raw === null) return '未记录';
     if (active === 'sleep') {
-      const h = Math.floor(raw / 60);
-      const m = raw % 60;
+      const h = Math.floor(Math.round(raw) / 60);
+      const m = Math.round(raw) % 60;
       return (h ? h + '小时' : '') + (!h || m ? m + '分' : '');
     }
-    return Math.round(raw).toLocaleString('zh-CN') + ' ' + metrics[active].unit;
+    return raw.toLocaleString('zh-CN', {maximumFractionDigits: metrics[active].step < 1 ? 2 : 0}) + ' ' + metrics[active].unit;
   }
 
   function segmentPath(points) {
@@ -105,7 +114,7 @@
 
   function metricChart(days) {
     const config = metrics[active];
-    const rawValues = days.map(day => day.stats?.[active] ?? null);
+    const rawValues = days.map(day => personalValue(day, active));
     const values = rawValues.filter(Number.isFinite).map(value => value / config.divisor);
     const min = values.length ? Math.min(...values) : 0;
     const max = values.length ? Math.max(...values) : 0;
@@ -115,7 +124,7 @@
     const chart = el('div', 'hp-chart');
     const axis = el('div', 'hp-y-axis');
     for (let tick = 0; tick <= 3; tick++) {
-      const n = Math.round(top - (top - bottom) * tick / 3);
+      const n = Number((top - (top - bottom) * tick / 3).toFixed(config.step < 1 ? 2 : 0));
       axis.append(el('span', '', n >= 1000 ? (n / 1000).toLocaleString('en-US', {maximumFractionDigits:1}) + 'k' : String(n)));
     }
     const plot = el('div', 'hp-plot');
@@ -143,17 +152,19 @@
       const y = missing ? 100 : 100 - 100 * (raw / config.divisor - bottom) / (top - bottom);
       if (missing) plotSegment();
       else segment.push({ x, y });
-      const point = el('button', 'hp-point' + (missing ? ' hp-missing' : ''));
-      point.type = 'button';
-      point.style.left = (x / 10) + '%';
-      point.style.top = y + '%';
-      const label = formatValue(missing ? null : raw);
-      point.setAttribute('aria-label', day.label + '，' + config.label + label + '，查看当日记录');
-      const tooltip = el('span', 'hp-tooltip', day.short + ' · ' + label);
-      tooltip.setAttribute('aria-hidden', 'true');
-      point.append(tooltip);
-      point.onclick = () => dayDialog(day);
-      markers.append(point);
+      if (!missing) {
+        const point = el('button', 'hp-point');
+        point.type = 'button';
+        point.style.left = (x / 10) + '%';
+        point.style.top = y + '%';
+        const label = formatValue(raw);
+        point.setAttribute('aria-label', day.label + '，' + config.label + label + '，查看当日记录');
+        const tooltip = el('span', 'hp-tooltip', day.short + ' · ' + label);
+        tooltip.setAttribute('aria-hidden', 'true');
+        point.append(tooltip);
+        point.onclick = () => dayDialog(day);
+        markers.append(point);
+      }
       if (days.length === 7 || index === 0 || index % 2 === 1) {
         const xText = el('span', '', index === days.length - 1 ? '今天' : day.short);
         xText.style.left = (x / 10) + '%';
@@ -169,17 +180,23 @@
   }
 
   function trendPanel() {
-    const days = Array.from({length:range}, (_,i) => dayAt(range - 1 - i));
-    if (!active) active = Object.keys(metrics).find(key => days.some(day => Number.isFinite(day.stats?.[key]))) || 'sleep';
+    const history = Array.from({length:14}, (_,i) => dayAt(13 - i));
+    const viable = days => Object.keys(metrics).filter(key => days.filter(day => Number.isFinite(personalValue(day, key))).length >= 2);
+    const recentKeys = viable(history.slice(-7));
+    const selectedRange = recentKeys.length ? range : 14;
+    const days = history.slice(-selectedRange);
+    const keys = selectedRange === 7 ? recentKeys : viable(days);
+    if (!keys.length) return null;
+    if (!keys.includes(active)) active = keys[0];
     const panel = el('section', 'hp-card hp-trend');
     const head = header('chart', '健康趋势');
     const box = el('label', 'hp-select-box');
     const select = el('select', 'hp-select');
     select.setAttribute('aria-label', '趋势时间范围');
-    [7,14].forEach(count => {
+    (recentKeys.length ? [7,14] : [14]).forEach(count => {
       const option = el('option', '', '近 ' + count + ' 天');
       option.value = count;
-      option.selected = range === count;
+      option.selected = selectedRange === count;
       select.append(option);
     });
     select.onchange = () => { range = Number(select.value); panel.replaceWith(trendPanel()); document.querySelector('.hp-select').focus(); };
@@ -189,7 +206,8 @@
     const chips = el('div', 'hp-chips');
     chips.setAttribute('role', 'group');
     chips.setAttribute('aria-label', '趋势指标');
-    for (const [key, config] of Object.entries(metrics)) {
+    for (const key of keys) {
+      const config = metrics[key];
       const chip = el('button', 'hp-chip', config.label);
       chip.type = 'button';
       chip.dataset.metric = key;
@@ -197,57 +215,28 @@
       chip.onclick = () => { active = key; panel.replaceWith(trendPanel()); document.querySelector('.hp-chip[data-metric="' + key + '"]').focus(); };
       chips.append(chip);
     }
-    const valid = days.map(day => day.stats?.[active]).filter(Number.isFinite);
-    const avg = valid.length ? Math.round(valid.reduce((sum,v) => sum+v,0) / valid.length) : null;
+    const valid = days.map(day => personalValue(day, active)).filter(Number.isFinite);
+    const avg = valid.length ? valid.reduce((sum,v) => sum+v,0) / valid.length : null;
     const legend = el('div', 'hp-average');
-    legend.append(el('span', '', '日均'), el('b', '', formatValue(avg)));
+    legend.append(el('span', '', '有记录日均值'), el('b', '', formatValue(avg)));
     controls.append(chips,legend);
     const unit = el('div', 'hp-axis-unit');
     unit.append(el('span','',metrics[active].label + '（' + metrics[active].unit + '）'));
-    const sources = days.filter(day => Number.isFinite(day.stats?.[active])).map(day => day.stats.metricSources?.[active] ?? day.stats.source);
-    if (sources.includes('demo')) unit.append(el('span','hp-source',sources.every(source => source === 'demo') ? '示例记录' : '含示例记录'));
+    const historical = days.some(day => day.stats.metricSources?.[active] === 'legacy' || (day.stats.metricSources?.[active] === 'mixed' && window.healthDayLogs(day.key).some(row => row.type === active && row.source === 'legacy')));
+    unit.append(el('span','hp-source',days[0].short + ' – ' + days.at(-1).short + ' · 已记录 ' + valid.length + ' / ' + days.length + ' 天' + (historical ? ' · 含历史记录' : '')));
     panel.append(head, controls, unit, metricChart(days));
     return panel;
   }
 
-  function face(index) {
-    const smile = el('span', 'hp-face');
-    smile.setAttribute('aria-hidden', 'true');
-    smile.innerHTML = '<svg viewBox="0 0 40 40"><path d="M20 1.5C31 .6 39 10 38.5 21c-.4 10.7-7.8 17.9-19.1 17.5C8.5 38.2 1 31 1.5 19.5 1.9 9 8.6 2.5 20 1.5Z" fill="' + faceColors[index] + '"/><g fill="none" stroke="#384b40" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + faces[index] + '</g></svg>';
-    return smile;
-  }
-
-  function feelingPanel() {
-    const panel = el('section', 'hp-card hp-feeling');
-    const head = header('heart', '此刻感受');
-    head.append(el('span', 'hp-secondary-label', '身心记录'));
-    const prompt = el('p', 'hp-mood-prompt', '你现在感觉怎么样？');
-    const choices = el('div', 'hp-moods');
-    moods.forEach((mood,i) => {
-      const button = el('button', 'hp-mood');
-      button.type = 'button';
-      button.append(face(i), el('span', '', mood));
-      button.setAttribute('aria-label', '记录心情：' + mood);
-      button.onclick = () => window.openLog('feeling',mood);
-      choices.append(button);
-    });
-    const recent = el('div','hp-recent');
-    let lastDay;
-    for (let offset=0; offset<14; offset++) {
-      const day=dayAt(offset);
-      if (day.stats?.feeling) { lastDay=day; break; }
-    }
-    const title = el('div', 'hp-recent-head');
-    title.append(el('strong', '', '上一次记录'));
-    if (lastDay) {
-      const last = lastDay.stats.feeling;
-      title.append(el('time','', (lastDay.key === dayAt(0).key ? '今天 ' : lastDay.short + ' ') + (last.time || '') + (lastDay.stats.metricSources?.feeling === 'demo' ? ' · 示例' : '')));
-      const value = el('div','hp-feeling-value');
-      value.append(el('i'),el('span','',[last.mood, last.body].filter(Boolean).join(' · ')));
-      recent.append(title,value);
-    } else recent.append(title,el('p','hp-no-feeling','近 14 天还没有感受记录'));
-    panel.append(head,prompt,choices,recent);
-    return panel;
-  }
-  window.renderPanels = () => document.getElementById('panels')?.replaceChildren(trendPanel(),feelingPanel());
+  window.showDayRecords = key => {
+    const date = new Date(key + 'T12:00:00');
+    if (Number.isFinite(date.getTime())) dayDialog({key, label:(date.getMonth()+1)+'月'+date.getDate()+'日'});
+  };
+  window.renderPanels = () => {
+    const root = document.getElementById('panels');
+    if (!root) return;
+    const panel = trendPanel();
+    root.hidden = !panel;
+    root.replaceChildren(...(panel ? [panel] : []));
+  };
 })();

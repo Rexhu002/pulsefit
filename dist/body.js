@@ -7,10 +7,8 @@
     hrv: [49, 46, 52, 54, 51, 47, 48, 56, 52, 53, 48, 47, 50, 55, 49, 52, 51, 46, 48, 55, 52, 50, 46, 42, 49, 48, 54, 46, 50, 52],
     restingHeartRate: [62, 64, 61, 60, 63, 64, 62, 61, 59, 63, 61, 60, 64, 62, 61, 63, 59, 60, 64, 66, 62, 63, 61, 60, 62, 59, 63, 65, 62, 60]
   };
-  let selectedMode = null;
-  let selectedSignal = 'hrv';
-  let range = 7;
-  let selectedDate = null;
+  const personal = { example:false, signal:'hrv', range:7, date:null, refresh:() => window.renderBodyView() };
+  let exampleDialog;
   const ns = 'http://www.w3.org/2000/svg';
 
   function el(tag, cls, text) {
@@ -38,17 +36,14 @@
     const [y,m,d] = key.split('-').map(Number);
     return dateKey(new Date(y,m-1,d + offset,12));
   }
-  function latestTime(stamp) {
+  function latestTime(stamp, example = false) {
     if (!stamp) return '';
     const d = new Date(stamp);
-    return (dateKey(d) === dateKey(new Date()) ? '今天' : (d.getMonth()+1) + '/' + d.getDate()) + ' ' +
+    return (example ? '示例 ' + (d.getMonth()+1) + '/' + d.getDate() : dateKey(d) === dateKey(new Date()) ? '今天' : (d.getMonth()+1) + '/' + d.getDate()) + ' ' +
       String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
   }
   function actualReadings() {
     return window.getLatestWatchMeasurements?.() || {};
-  }
-  function mode() {
-    return selectedMode || (Object.values(actualReadings()).some(row => Number.isFinite(row?.amount)) ? 'mine' : 'demo');
   }
   function realRows(key) {
     const rows = window.healthCatalogLogs?.(key)?.filter(row => row.source === 'watch' && Number.isFinite(row.amount)) || [];
@@ -56,12 +51,12 @@
     if (latest && Number.isFinite(latest.amount) && !rows.some(row => row.timestamp === latest.timestamp)) rows.push(latest);
     return rows;
   }
-  function observations(key) {
+  function observations(key, example) {
     let rows;
-    if (mode() === 'demo') {
-      const today = dateKey(new Date());
+    if (example) {
+      const sampleEnd = '2025-06-30';
       rows = examples[key].map((amount,index) => {
-        const date = dateOffset(today,index - 29);
+        const date = dateOffset(sampleEnd,index - 29);
         return { amount, date, timestamp: date + 'T' + (key === 'hrv' ? '07:12' : '07:16') + ':00', deviceId: '示例手表', source: 'demo' };
       });
     } else rows = realRows(key);
@@ -75,8 +70,8 @@
     }
     return byDay;
   }
-  function series(key, numDays) {
-    const byDay = observations(key);
+  function series(key, numDays, example = false) {
+    const byDay = observations(key, example);
     const end = [...byDay.keys()].sort().pop() || dateKey(new Date());
     return Array.from({length:numDays}, (_,i) => {
       const date = dateOffset(end, i - numDays + 1);
@@ -99,23 +94,6 @@
     node.style.setProperty('--bs-color',signals[key].color);
     node.style.setProperty('--bs-wash',signals[key].wash);
   }
-  function switchMode(value) {
-    selectedMode = value;
-    selectedDate = null;
-    if (document.querySelector('.bs-page')) window.renderBodyView();
-    if (document.getElementById('signals')) window.renderBodyCard();
-  }
-  function modes() {
-    const box = el('div', 'bs-mode');
-    box.setAttribute('aria-label','身体信号数据来源');
-    box.setAttribute('role','group');
-    for (const [value,title] of [['mine','我的数据'],['demo','示例预览']]) {
-      const b=button('',title,()=>switchMode(value));
-      b.setAttribute('aria-pressed',String(value===mode()));
-      box.append(b);
-    }
-    return box;
-  }
   function subsetPath(coords) {
     let p='M' + coords[0].x + ' ' + coords[0].y;
     for (let i=1;i<coords.length;i++) {
@@ -124,7 +102,7 @@
     }
     return p;
   }
-  function chart(days,key,full) {
+  function chart(days,key,full,view = personal) {
     const cfg=signals[key], wrap=el('div',full?'bs-plot':'bs-spark');
     setTheme(wrap,key);
     const recorded=days.filter(d=>d.row).map(d=>d.row.amount);
@@ -140,7 +118,7 @@
     svg.setAttribute('preserveAspectRatio','none');
     svg.setAttribute('aria-hidden','true');
     const projection=v=>height-(v-min)/(max-min)*height;
-    const gid='bs-fill-'+key+(full?'-detail':'-card');
+    const gid='bs-fill-'+key+(full?'-detail':'-card')+(view.example?'-sample':'');
     let paths='<defs><linearGradient id="'+gid+'" x1="0" y1="0" x2="0" y2="1"><stop stop-color="'+cfg.color+'" stop-opacity=".22"/><stop offset="1" stop-color="'+cfg.color+'" stop-opacity=".015"/></linearGradient></defs>';
     const dots=[];
     let group=[];
@@ -175,12 +153,12 @@
     }
     for(const {day,point} of dots) {
       if (!full && dots.length>1 && day!==dots.at(-1).day) continue;
-      const marker=full ? button('bs-dot','',()=>{ selectedDate=day.date;window.renderBodyView();document.querySelector('.bs-dot[aria-pressed="true"]')?.focus(); }) : el('span','bs-mini-dot');
+      const marker=full ? button('bs-dot','',()=>{ view.date=day.date;view.refresh();(view.example ? exampleDialog : document.querySelector('.bs-page'))?.querySelector('.bs-dot[aria-pressed="true"]')?.focus(); }) : el('span','bs-mini-dot');
       marker.style.left=point.x/width*100+'%';marker.style.top=point.y/height*100+'%';
       if(full) {
-        marker.setAttribute('aria-label',day.date+'，'+display(day.row.amount)+' '+cfg.unit);
-        marker.setAttribute('aria-pressed', String(day.date===(selectedDate || days.at(-1).date)));
-        marker.title=day.date+' · '+display(day.row.amount)+' '+cfg.unit;
+        marker.setAttribute('aria-label',(view.example ? '示例 ' : '')+day.date+'，'+display(day.row.amount)+' '+cfg.unit);
+        marker.setAttribute('aria-pressed', String(day.date===(view.date || days.at(-1).date)));
+        marker.title=(view.example ? '示例 ' : '')+day.date+' · '+display(day.row.amount)+' '+cfg.unit;
       }
       plot.append(marker);
     }
@@ -196,7 +174,7 @@
   }
   function rowCard(key) {
     const cfg=signals[key],days=series(key,7),last=days.at(-1).row;
-    const row=button('bs-row','',()=>{ selectedSignal=key;selectedDate=null;window.navigateTo('body'); });
+    const row=button('bs-row','',()=>{ personal.signal=key;personal.date=null;window.navigateTo('body'); });
     setTheme(row,key);
     const title=el('span','bs-read-title');
     title.append(glyph(cfg.icon,17),el('strong','',cfg.title),el('small','',cfg.abbr));
@@ -207,72 +185,82 @@
     row.append(info,chart(days,key,false));
     return row;
   }
-  function sourceStatus() {
-    if (mode()==='demo') {
-      return Object.values(actualReadings()).some(r=>r) ? '当前查看示例' : '尚无个人手表测量';
-    }
-    if (!Object.values(actualReadings()).some(r=>r)) return '尚无个人手表测量';
-    return '来源：手表导入';
+  function hasReadings() {
+    return Object.values(actualReadings()).some(row => Number.isFinite(row?.amount));
+  }
+  function emptyLabel() {
+    return window.getImportedSources?.().length ? '暂无心脏测量' : '未接入手表';
+  }
+  const devices = () => window.navigateTo('devices');
+  function emptyRow() {
+    const row=el('section','bs-disconnected');
+    const marker=el('span','bs-watch-icon');marker.append(glyph('watch',20));
+    const copy=el('div','bs-connection-copy');
+    copy.append(el('h2','',emptyLabel()),el('span','','手表身体信号'));
+    const actions=el('div','bs-empty-actions');
+    actions.append(button('bs-example-link','示例报告',openExample),button('bs-source-link','设备与来源',devices));
+    row.append(marker,copy,actions);
+    return row;
   }
   window.renderBodyCard=() => {
     const host=document.getElementById('signals');
     if(!host) return;
+    if(!hasReadings()) { host.replaceChildren(emptyRow()); return; }
     const card=el('section','bs-card');
     const head=el('div','bs-head');
-    const heading=el('h2','','身体信号');
-    head.append(heading,button('bs-detail-link','查看趋势',()=>window.navigateTo('body')));
-    const toolbar=el('div','bs-toolbar');toolbar.append(modes());
+    head.append(el('h2','','身体信号'),button('bs-detail-link','查看趋势',()=>window.navigateTo('body')));
     const list=el('div','bs-rows');list.append(rowCard('hrv'),rowCard('restingHeartRate'));
     const footer=el('div','bs-card-foot');
-    footer.append(el('span','',sourceStatus()),button('bs-source-link','设备与来源',()=>window.navigateTo('devices')));
-    card.append(head,toolbar,list,footer);
+    footer.append(el('span','','来源：手表导入'),button('bs-source-link','设备与来源',devices));
+    card.append(head,list,footer);
     host.replaceChildren(card);
   };
 
-  function detailCard(key) {
-    const cfg=signals[key],days=series(key,range),last=days.at(-1).row;
-    const card=button('bs-detail-stat','',()=>{selectedSignal=key;selectedDate=null;window.renderBodyView();});
-    card.setAttribute('aria-pressed',String(key===selectedSignal));
+  function detailCard(key,view) {
+    const cfg=signals[key],days=series(key,view.range,view.example),last=days.at(-1).row;
+    const card=button('bs-detail-stat','',()=>{view.signal=key;view.date=null;view.refresh();});
+    card.setAttribute('aria-pressed',String(key===view.signal));
     setTheme(card,key);
     const top=el('span','bs-stat-head');top.append(glyph(cfg.icon,20),el('strong','',cfg.title),el('small','',cfg.abbr));
     const val=el('span','bs-detail-number');val.append(el('b','',display(last?.amount)),el('small','',cfg.unit));
-    const left=el('span','bs-stat-data');left.append(val,el('span','bs-time', last ? latestTime(last.timestamp) : '暂无测量'));
-    const content=el('span','bs-stat-content');content.append(left,chart(days,key,false));
+    const left=el('span','bs-stat-data');left.append(val,el('span','bs-time', last ? latestTime(last.timestamp, view.example) : '暂无测量'));
+    const content=el('span','bs-stat-content');content.append(left,chart(days,key,false,view));
     card.append(top,content);return card;
   }
-  function chartDetail() {
-    const key=selectedSignal,cfg=signals[key],days=series(key,range);
+  function chartDetail(view) {
+    const key=view.signal,range=view.range,cfg=signals[key],days=series(key,range,view.example);
+    const baselineName = view.example ? '示例基线' : '个人基线';
     const card=el('article','bs-detail-chart bs-box');setTheme(card,key);
     const h=el('div','bs-head');h.append(el('h2','',cfg.title+'趋势'));
     const buttons=el('div','bs-mode');buttons.setAttribute('role','group');buttons.setAttribute('aria-label','身体信号趋势范围');
     for(const n of [7,30]) {
-      const b=button('',n+' 天',()=>{range=n;selectedDate=null;window.renderBodyView();});
+      const b=button('',n+' 天',()=>{view.range=n;view.date=null;view.refresh();});
       b.setAttribute('aria-pressed',String(range===n));buttons.append(b);
     }
     h.append(buttons);
     const sub=el('div','bs-chart-legend');
-    sub.append(el('span','',days[0].date+' 至 '+days.at(-1).date));
+    sub.append(el('span','',(view.example?'示例时段 · ':'')+days[0].date+' 至 '+days.at(-1).date));
     const base=baseline(days);
-    if (base!==null) sub.append(el('span','bs-base-legend','个人基线 '+display(base)+' '+cfg.unit));
-    const selected=days.find(day=>day.date===selectedDate && day.row) || days.at(-1);
+    if (base!==null) sub.append(el('span','bs-base-legend',baselineName+' '+display(base)+' '+cfg.unit));
+    const selected=days.find(day=>day.date===view.date && day.row) || days.at(-1);
     const detail=el('div','bs-selection');
-    detail.append(el('span','',selected.date),el('b','',selected.row?display(selected.row.amount)+' '+cfg.unit:'暂无测量'),
-      el('small','',selected.row ? (mode()==='demo'?'示例手表':selected.row.deviceId || '手表导入') : ''));
-    card.append(h,sub,chart(days,key,true),detail);
+    detail.append(el('span','',(view.example?'示例 ':'')+selected.date),el('b','',selected.row?display(selected.row.amount)+' '+cfg.unit:'暂无测量'),
+      el('small','',selected.row ? (view.example?'示例手表':selected.row.deviceId || '手表导入') : ''));
+    card.append(h,sub,chart(days,key,true,view),detail);
     const rollup=el('div','bs-metrics');
     const count=days.filter(day=>day.row).length, latest=days.at(-1).row?.amount;
-    for(const [label,value] of [['有记录的天数',count+' / '+range+' 天'],['个人基线',base===null?'暂无':display(base)+' '+cfg.unit],['最近值与基线差',base===null?'—':delta(latest,base)+' '+cfg.unit]]) {
+    for(const [label,value] of [['有记录的天数',count+' / '+range+' 天'],[baselineName,base===null?'暂无':display(base)+' '+cfg.unit],['最近值与基线差',base===null?'—':delta(latest,base)+' '+cfg.unit]]) {
       const item=el('div','');item.append(el('span','',label),el('strong','',value));rollup.append(item);
     }
-    card.append(rollup,el('p','bs-note','个人基线取所选区间内、最近测量日之前各日最后一次测量的中位数。'));
+    card.append(rollup,el('p','bs-note',baselineName+'取所选区间内、最近测量日之前各日最后一次测量的中位数。'));
     return card;
   }
   function contextNotes() {
     const wrap=el('div','bs-notes');
     const device=el('article','bs-box bs-note-card');
     device.append(el('h2','','测量来源'));
-    const last=series(selectedSignal,range).at(-1).row;
-    device.append(el('p','',mode()==='demo'?'当前为示例预览，示例测量仅供查看。':(last ? (last.deviceId || '导入设备')+' · '+(last.sourceId || '手表数据导入') : '尚未导入此项手表测量。')));
+    const last=series(personal.signal,personal.range).at(-1).row;
+    device.append(el('p','',(last ? (last.deviceId || '导入设备')+' · '+(last.sourceId || '手表数据导入') : '尚未导入此项手表测量。')));
     device.append(button('bs-text-action','查看设备与来源',()=>window.navigateTo('devices')));
     const note=el('article','bs-box bs-note-card');
     const today=dateKey(new Date()),day=window.healthDay?.(today);
@@ -285,17 +273,58 @@
     wrap.append(device,note);
     return wrap;
   }
+  function reportPanels(view) {
+    const stats=el('div','bs-stat-grid');
+    stats.append(detailCard('hrv',view),detailCard('restingHeartRate',view));
+    return [stats,chartDetail(view)];
+  }
+  function openExample() {
+    if (exampleDialog?.open) return;
+    const dialog=el('dialog','bs-example-dialog');
+    exampleDialog=dialog;
+    const head=el('header','bs-example-head');
+    const title=el('h2','','心脏与压力 · 示例报告');
+    title.id='bs-example-title';
+    dialog.setAttribute('aria-labelledby', title.id);
+    const close=button('bs-close-example','关闭示例',()=>dialog.close());
+    head.append(title,close);
+    const intro=el('p','bs-example-intro','以下为虚构手表在 2025 年 6 月的示例测量。');
+    const content=el('div','bs-example-body');
+    const view={ example:true, signal:'hrv', range:7, date:null, refresh:()=>content.replaceChildren(...reportPanels(view)) };
+    view.refresh();
+    dialog.append(head,intro,content);
+    dialog.addEventListener('close',()=>{ dialog.remove();if(exampleDialog===dialog) exampleDialog=null; },{once:true});
+    dialog.addEventListener('click',event=>{
+      if(event.target!==dialog) return;
+      const rect=dialog.getBoundingClientRect();
+      if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom) dialog.close();
+    });
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+  window.addEventListener('hashchange',()=>{ if(exampleDialog?.open) exampleDialog.close(); });
   window.renderBodyView=() => {
     const host=document.getElementById('secondary');if(!host) return;
     const page=el('section','bs-page');
     const header=el('header','bs-page-header');
     const title=el('div','');title.append(el('h1','','心脏与压力'),el('p','','结合手表测量与身心感受，回顾你的日常变化。'));
-    header.append(title,modes());
-    const source=el('div','bs-view-source');
-    source.append(glyph('watch',16),el('span','',mode()==='demo'?'示例预览 · '+sourceStatus():sourceStatus()));
-    if (mode()==='mine' && !Object.values(actualReadings()).some(r=>r)) source.append(button('bs-source-link','查看设备与来源',()=>window.navigateTo('devices')));
-    const stats=el('div','bs-stat-grid');stats.append(detailCard('hrv'),detailCard('restingHeartRate'));
-    page.append(header,source,stats,chartDetail(),contextNotes());
+    header.append(title);
+    page.append(header);
+    if (!hasReadings()) {
+      const empty=el('article','bs-view-empty bs-box');
+      const marker=el('span','bs-watch-icon');marker.append(glyph('watch',26));
+      const copy=el('div','');
+      copy.append(el('h2','',emptyLabel()),el('p','','导入手表测量后，可在这里查看静息心率、HRV 趋势与个人基线。'));
+      const actions=el('div','bs-empty-actions');
+      actions.append(button('bs-primary-action','查看设备与来源',devices),button('bs-example-link','查看示例报告',openExample));
+      empty.append(marker,copy,actions);
+      page.append(empty);
+    } else {
+      header.append(button('bs-example-link','查看示例报告',openExample));
+      const source=el('div','bs-view-source');
+      source.append(glyph('watch',16),el('span','','来源：手表导入'));
+      page.append(source,...reportPanels(personal),contextNotes());
+    }
     host.replaceChildren(page);
   };
 })();
